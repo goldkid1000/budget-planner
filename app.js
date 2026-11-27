@@ -1,7 +1,7 @@
-/* Budget Planner v2.49.0 — all data stays in localStorage on this device. */
+/* Budget Planner v2.53.0 — all data stays in localStorage on this device. */
 'use strict';
 
-var APP_VERSION = '2.49.0';
+var APP_VERSION = '2.53.0';
 
 /* ---------- pure math helpers (also used by node tests) ---------- */
 function round2(n){ return Math.round((n + Number.EPSILON) * 100) / 100; }
@@ -30,9 +30,13 @@ function calcShiftHours(startStr, endStr){
   if(e < s) e += 1440;
   return (e - s) / 60;
 }
-/* paid hours for one shift: shift length minus unpaid meal break, never below 0 */
+/* paid hours for one shift: shift length minus unpaid meal break, never below 0.
+   v2.53.0: a negative meal break used to ADD paid hours (an 8-hr shift with
+   meal -30 paid 8.5 hrs; meal -600 paid 18) — the shift meal inputs clamp
+   at 0, but an old save or sync import can still carry a negative, so
+   clamp here, the one choke point every caller shares. */
 function calcShiftPaidHours(startStr, endStr, mealMinutes){
-  var paid = calcShiftHours(startStr, endStr) - num0(mealMinutes) / 60;
+  var paid = calcShiftHours(startStr, endStr) - Math.max(0, num0(mealMinutes)) / 60;
   return paid > 0 ? paid : 0;
 }
 /* default meal break for a shift: 30 min when the shift is over 6 hours, else 0 */
@@ -505,14 +509,44 @@ function parseStatementCSV(text){
    no pay stub entered). FICA, FLI, 401K and flat lines still use ded. */
 function calcPaycheck(hours, rate, ded, freq, estimate){
   /* v2.0.2 auto-detect: overtime — hours over 40/week are paid at 1.5x.
-     Automatic; the breakdown always shows when it kicked in. */
-  var regHrs = Math.min(hours, 40), otHrs = Math.max(hours - 40, 0);
-  var weeklyGross = round2(regHrs * rate + otHrs * rate * 1.5);
+     Automatic; the breakdown always shows when it kicked in.
+     v2.50.0: a negative hours or rate typed in used to flow straight
+     through and show a negative gross — the same typed-input clamp
+     class as the v2.48.0/v2.49.0 calculator fixes, and the rate field
+     has no other clamp on the way in (unlike hours, which
+     effectiveHours already floors at 0). Clamp both at 0 here — the
+     one choke point every caller shares — and report clamped so the
+     Paycheck tab can say so. */
+  var h = Math.max(0, num0(hours)), r = Math.max(0, num0(rate));
+  var clamped = h !== num0(hours) || r !== num0(rate);
+  var regHrs = Math.min(h, 40), otHrs = Math.max(h - 40, 0);
+  var weeklyGross = round2(regHrs * r + otHrs * r * 1.5);
   var mult = freq === 'biweekly' ? 2 : (freq === 'monthly' ? 52 / 12 : 1);
   var periodGross = weeklyGross * mult;
   var d = ded || {};
-  var ssAmt = round2(periodGross * num0(d.ss) / 100);
-  var medicareAmt = round2(periodGross * num0(d.medicare) / 100);
+  /* v2.51.0: the deduction lines are typed too, and they used to flow
+     unclamped — a "-10" federal % added phantom money to net, a 150%
+     line drove net negative, a "-$25" flat fee paid the user. A
+     pay-stub line is never negative and a % line never exceeds 100%
+     of gross, so clamp % lines to 0..100 and flat $ lines at 0, at
+     this same choke point, and report clampedDed so the Paycheck tab
+     can say so. (The bill edit box already clamped at input; hours/rate
+     since v2.50.0 — the Add paths and the category boxes did not, fixed
+     in v2.52.0.) */
+  function clampPct(v){ var n = num0(v); return n < 0 ? 0 : (n > 100 ? 100 : n); }
+  function clampFlat(v){ return Math.max(0, num0(v)); }
+  var ssPct = clampPct(d.ss), medPct = clampPct(d.medicare),
+      fedPct = clampPct(d.federal), nyPct = clampPct(d.ny),
+      fliPct = clampPct(d.fli), k401Pct = clampPct(d.k401),
+      memberFlat = clampFlat(d.membership), stockContribFlat = clampFlat(d.stockContrib),
+      stockPurchFlat = clampFlat(d.stockPurch);
+  var clampedDed = ssPct !== num0(d.ss) || medPct !== num0(d.medicare) ||
+      fedPct !== num0(d.federal) || nyPct !== num0(d.ny) ||
+      fliPct !== num0(d.fli) || k401Pct !== num0(d.k401) ||
+      memberFlat !== num0(d.membership) || stockContribFlat !== num0(d.stockContrib) ||
+      stockPurchFlat !== num0(d.stockPurch);
+  var ssAmt = round2(periodGross * ssPct / 100);
+  var medicareAmt = round2(periodGross * medPct / 100);
   var fedAmt, nyAmt;
   if(estimate){
     var est = calcEstimateTaxes(weeklyGross, estimate.stateCode);
@@ -524,15 +558,15 @@ function calcPaycheck(hours, rate, ded, freq, estimate){
     ssAmt = round2(est.ssAnnual * mult / 52);
     medicareAmt = round2(est.medicareAnnual * mult / 52);
   } else {
-    fedAmt = round2(periodGross * num0(d.federal) / 100);
-    nyAmt = round2(periodGross * num0(d.ny) / 100);
+    fedAmt = round2(periodGross * fedPct / 100);
+    nyAmt = round2(periodGross * nyPct / 100);
   }
-  var fliAmt = round2(periodGross * num0(d.fli) / 100);
-  var k401Amt = round2(periodGross * num0(d.k401) / 100);
+  var fliAmt = round2(periodGross * fliPct / 100);
+  var k401Amt = round2(periodGross * k401Pct / 100);
   /* flat $ per check — never scaled by freq (see header note above) */
-  var memberAmt = round2(num0(d.membership));
-  var stockContribAmt = round2(num0(d.stockContrib));
-  var stockPurchAmt = round2(num0(d.stockPurch));
+  var memberAmt = round2(memberFlat);
+  var stockContribAmt = round2(stockContribFlat);
+  var stockPurchAmt = round2(stockPurchFlat);
   var taxesTotal = round2(ssAmt + medicareAmt + fedAmt + nyAmt + fliAmt);
   var dedTotal = round2(k401Amt + memberAmt + stockContribAmt + stockPurchAmt);
   var totalDed = round2(taxesTotal + dedTotal);
@@ -540,13 +574,13 @@ function calcPaycheck(hours, rate, ded, freq, estimate){
   var effRate = periodGross > 0 ? totalDed / periodGross : 0;
   var monthlyNet = weeklyGross * (1 - effRate) * (52 / 12);
   return { weeklyGross: weeklyGross, periodGross: periodGross, otHrs: otHrs,
-           otAmt: round2(otHrs * rate * 1.5), regHrs: regHrs,
+           otAmt: round2(otHrs * r * 1.5), regHrs: regHrs,
            ssAmt: ssAmt, medicareAmt: medicareAmt, fedAmt: fedAmt, nyAmt: nyAmt,
            fliAmt: fliAmt, k401Amt: k401Amt, memberAmt: memberAmt,
            stockContribAmt: stockContribAmt, stockPurchAmt: stockPurchAmt,
            taxesTotal: taxesTotal, dedTotal: dedTotal, totalDed: totalDed,
            net: net, effRate: effRate, monthlyNet: monthlyNet,
-           estimateUsed: !!estimate,
+           estimateUsed: !!estimate, clamped: clamped, clampedDed: clampedDed,
            periodLabel: freq === 'biweekly' ? 'per 2 weeks' : (freq === 'monthly' ? 'per month' : 'per week') };
 }
 /* derive a ded profile from one real pay stub: % lines from (line / gross),
@@ -669,7 +703,10 @@ function addMonthsClamped(fromDate, months){
    Returns { status: 'reached' | 'date' | 'far' | 'short', toGo, months,
    dateStr, shortfall, extraHours }. 'far' = over 50 years at this pace. */
 function calcGoalProjection(goal, saved, monthlyLeftover, rate, margRate, currentHrs){
-  var toGo = Math.max(num0(goal) - num0(saved), 0);
+  /* v2.53.0: a negative saved balance used to inflate the distance to the
+     goal (saved -$500 on a $6,000 goal read as $6,500 to go) — clamp saved
+     at 0 here, the same typed-input clamp class as v2.50.0–v2.52.0. */
+  var toGo = Math.max(num0(goal) - Math.max(0, num0(saved)), 0);
   /* v2.0.0: a $0 goal is not "reached" — it means no goal was set yet */
   if(toGo <= 0) return num0(goal) > 0
     ? { status: 'reached', toGo: 0, months: 0, dateStr: '', shortfall: 0, extraHours: 0 }
@@ -707,7 +744,9 @@ function calcGoalProjection(goal, saved, monthlyLeftover, rate, margRate, curren
    Returns { status: 'reached' | 'noset' | 'nodate' | 'past' | 'ok',
    toGo, monthsLeft, perMonth, perWeek }. */
 function calcSavingsByDate(goal, saved, targetYM, nowOpt){
-  var toGo = Math.max(num0(goal) - num0(saved), 0);
+  /* v2.53.0: same negative-saved clamp as calcGoalProjection — a -$500
+     saved balance read as $6,500 to go on a $6,000 goal here too. */
+  var toGo = Math.max(num0(goal) - Math.max(0, num0(saved)), 0);
   if(toGo <= 0) return num0(goal) > 0
     ? { status: 'reached', toGo: 0, monthsLeft: 0, perMonth: 0, perWeek: 0 }
     : { status: 'noset', toGo: 0, monthsLeft: 0, perMonth: 0, perWeek: 0 };
@@ -785,10 +824,16 @@ function marginalRate(p){
    prices a given number of added hours, extraHoursForNet solves for the
    hours needed to reach a weekly take-home target. Pure, node-testable. */
 function extraHoursNet(extraH, currentHrs, rate, margRate){
+  /* v2.53.0: a negative rate used to price extra hours as lost money
+     (+5 hrs at -$16 read as -$60/week on the Paycheck tab's what-if) —
+     calcPaycheck already clamps its own rate, but this helper takes
+     S.rate straight from state, so clamp here and never return a
+     negative take-home for extra work. */
+  var r = Math.max(0, num0(rate));
   var straight = Math.max(0, 40 - num0(currentHrs));
   var straightH = Math.min(Math.max(0, num0(extraH)), straight);
   var otH = Math.max(0, num0(extraH) - straight);
-  return (straightH + otH * 1.5) * num0(rate) * (1 - num0(margRate));
+  return Math.max(0, (straightH + otH * 1.5) * r * (1 - num0(margRate)));
 }
 function extraHoursForNet(weeklyNet, currentHrs, rate, margRate){
   var perHour = num0(rate) * (1 - num0(margRate));
@@ -839,7 +884,12 @@ function planMonthlyNet(weeklyNet, flat, freq){
 function watchlistStatus(item){
   if(item.lastSeen === null || item.lastSeen === undefined || item.lastSeen === '')
     return { kind: 'none', text: 'No price entered yet — open the link and type the price you see.' };
-  var seen = num0(item.lastSeen), target = num0(item.target);
+  /* v2.52.0: a $0 or negative price is not a price at all — it used to
+     read as a "Deal!" (0 <= any target). The UI only stores prices > 0;
+     this hardens the pure function against synced/crafted state. */
+  var seen = num0(item.lastSeen), target = Math.max(0, num0(item.target));
+  if(!(seen > 0))
+    return { kind: 'none', text: 'No price entered yet — open the link and type the price you see.' };
   if(seen <= target) return { kind: 'deal', text: 'Deal! ' + money(target - seen) + ' below your target.' };
   return { kind: 'notyet', text: 'Not yet — ' + money(seen - target) + ' above your target.' };
 }
@@ -970,7 +1020,10 @@ function dueSoonBills(bills, nowMs){
     if(!b || b.paid) return;
     var d = parseDueDate(b.due);
     if(!d) return;
-    var amt = num0(b.amount);
+    /* v2.52.0: a negative bill amount (typed at Add, before the clamp
+       landed) used to shrink the overdue/due-soon totals — same phantom-
+       money class as the paycheck/discount/unit-price clamps. Floor at 0. */
+    var amt = Math.max(0, num0(b.amount));
     if(d < today){ out.overdueTotal = round2(out.overdueTotal + amt); out.overdueCount++; }
     else if(d <= horizon){ out.soonTotal = round2(out.soonTotal + amt); out.soonCount++; }
     else return;
@@ -1485,6 +1538,20 @@ function normalizeState(){
      here so both paths always land on the same complete shape. */
   if(!Array.isArray(S.categories)) S.categories = [];
   if(!Array.isArray(S.bills)) S.bills = [];
+  /* v2.52.0: a negative bill or category amount typed in (Add path, and
+     the category edit box) used to sit in state and shrink the totals —
+     phantom money in the budget leftover and the goal date. Clamp stored
+     amounts at 0 here so old saves and sync imports are cleaned too,
+     the same way normLoans already does for loans. */
+  S.bills.forEach(function(b){ if(b && typeof b === 'object') b.amount = Math.max(0, num(b.amount)); });
+  S.categories.forEach(function(c){ if(c && typeof c === 'object') c.amount = Math.max(0, num(c.amount)); });
+  /* v2.53.0: same clamp class for the remaining typed money/rate fields —
+     a negative saved balance pushed the goal date out, and a negative
+     rate fed the extra-hours what-if a negative take-home. Checking
+     stays unclamped: a real overdraft is negative. */
+  S.saved = Math.max(0, num(S.saved));
+  S.goal = Math.max(0, num(S.goal));
+  S.rate = Math.max(0, num(S.rate));
 /* v2.22.0: Loans tab state — backfill + sanitize so old saves keep working */
 if(!Array.isArray(S.loans)) S.loans = [];
 S.loans = normLoans(S.loans);
@@ -1611,6 +1678,7 @@ if(S.stubSaved === undefined) S.stubSaved = null;
 if(!S.shifts) S.shifts = JSON.parse(JSON.stringify(DEFAULTS.shifts));
 if(!S.hoursMode) S.hoursMode = 'total';
 if(S.mealTotal === undefined) S.mealTotal = 0;
+S.mealTotal = Math.max(0, num(S.mealTotal));
 if(S.stateCode === undefined) S.stateCode = 'NY';
 if(!S.watchlist) S.watchlist = [];
 if(S.dealsRefreshedAt === undefined) S.dealsRefreshedAt = null;
@@ -1619,8 +1687,14 @@ if(S.dealsRefreshedAt === undefined) S.dealsRefreshedAt = null;
 S.shifts.forEach(function(sh){
   if(sh.meal === undefined || sh.meal === null) sh.meal = defaultMeal(sh.start, sh.end);
   if(sh.breakMin === undefined || sh.breakMin === null) sh.breakMin = defaultBreak();
+  /* v2.53.0: clamp stored meal/break at 0 — the row inputs clamp, but an
+     old save or sync import can still carry a negative meal, which
+     calcShiftPaidHours used to turn into extra paid hours. */
+  sh.meal = Math.max(0, num(sh.meal));
+  sh.breakMin = Math.max(0, num(sh.breakMin));
 });
 if(S.breakTotal === undefined) S.breakTotal = 0;
+S.breakTotal = Math.max(0, num(S.breakTotal));
 if(S.paydayWeekday === undefined || S.paydayWeekday === null) S.paydayWeekday = 2;
 if(S.lastPayday === undefined) S.lastPayday = '';
 if(!S.statementTxns) S.statementTxns = [];
@@ -3885,7 +3959,10 @@ function effectiveStartingMoney(){
 function monthlyIncome(){
   return currentPaycheck().monthlyNet;
 }
-function plannedSpend(){ return S.categories.reduce(function(a, c){ return a + num(c.amount); }, 0); }
+/* v2.52.0: planned spending floors each category at 0 — a negative amount
+   typed in used to shrink the total and inflate "money left". (The
+   category add/edit handlers clamp too; this is the choke point.) */
+function plannedSpend(){ return S.categories.reduce(function(a, c){ return a + Math.max(0, num(c.amount)); }, 0); }
 
 /* ---------- animations (v1.3.0): count-ups + donut transitions ----------
    Transform/opacity only, short durations. Everything here is skipped when
@@ -4429,6 +4506,18 @@ function renderPaycheckOutputs(){
       lines.push('<p><strong>Overtime detected:</strong> ' + fmtHrs(p.otHrs) + ' hrs over 40 at 1.5\u00d7 = ' +
         money(p.otAmt) + ' extra gross. (' + fmtHrs(p.regHrs) + ' regular + ' + fmtHrs(p.otHrs) + ' OT.)</p>');
     }
+    /* v2.50.0: a negative hours or rate typed in is capped at 0 in the
+       math — say so here instead of the paycheck silently coming in
+       at $0 with no explanation. */
+    if(p.clamped){
+      lines.push('<p class="flag">\u26a0\ufe0f Note: a negative hours or rate you typed was capped at 0.</p>');
+    }
+    /* v2.51.0: a deduction % over 100% or a negative deduction/flat
+       amount typed in is capped in the math — say so here instead of
+       the paycheck silently coming in high (phantom money) or low. */
+    if(p.clampedDed){
+      lines.push('<p class="flag">\u26a0\ufe0f Note: a deduction you typed was out of range, so it was capped (percentages at 0\u2013100%, flat amounts at $0 or more).</p>');
+    }
     var pd = nextPaydayInfo();
     if(pd.date){
       lines.push('<p><strong>Next payday:</strong> ' + fmtPayday(pd.date) +
@@ -4520,7 +4609,10 @@ function fmtTime(t){
 }
 
 function unpaidBillsTotal(){
-  return S.bills.reduce(function(a, b){ return a + (b.paid ? 0 : num(b.amount)); }, 0);
+  /* v2.52.0: floor each bill at 0 — a negative amount typed in used to
+     shrink the bills total and inflate "money left". (The add/edit
+     handlers and normalizeState clamp too; this is the choke point.) */
+  return S.bills.reduce(function(a, b){ return a + (b.paid ? 0 : Math.max(0, num(b.amount))); }, 0);
 }
 
 function renderMyMoney(){
@@ -5002,7 +5094,7 @@ function bind(){
   document.getElementById('categoryList').addEventListener('input', function(e){
     var t = e.target;
     if(t.dataset.catName !== undefined){ S.categories[+t.dataset.catName].name = t.value; }
-    if(t.dataset.catAmt !== undefined){ S.categories[+t.dataset.catAmt].amount = num(t.value); }
+    if(t.dataset.catAmt !== undefined){ S.categories[+t.dataset.catAmt].amount = Math.max(0, num(t.value)); }
     save(); renderBudgetSummary(); renderMyMoney();
   });
   document.getElementById('categoryList').addEventListener('click', function(e){
@@ -5013,18 +5105,18 @@ function bind(){
   });
   document.getElementById('addCatBtn').addEventListener('click', function(){
     var name = document.getElementById('newCatName').value.trim();
-    var amt = num(document.getElementById('newCatAmount').value);
+    var amt = Math.max(0, num(document.getElementById('newCatAmount').value));
     if(!name){ alert('Give the category a name first.'); return; }
     S.categories.push({ name: name, amount: amt });
     document.getElementById('newCatName').value = '';
     document.getElementById('newCatAmount').value = '';
     save(); renderBudget(); renderMyMoney();
   });
-  document.getElementById('goalAmount').addEventListener('input', function(e){ S.goal = num(e.target.value); save(); renderGoal(); });
+  document.getElementById('goalAmount').addEventListener('input', function(e){ var v = num(e.target.value); if(v < 0) v = 0; S.goal = v; save(); renderGoal(); });
   /* Saved so far IS the savings balance the budget anchors on (same number
      as "Savings balance" in My Money) — so it must refresh the budget
      summary too, or "You'll have left" stays stale after typing here. */
-  document.getElementById('savedAmount').addEventListener('input', function(e){ S.saved = num(e.target.value); save(); renderGoal(); renderMyMoney(); renderBudgetSummary(); });
+  document.getElementById('savedAmount').addEventListener('input', function(e){ var v = num(e.target.value); if(v < 0) v = 0; S.saved = v; save(); renderGoal(); renderMyMoney(); renderBudgetSummary(); });
   /* v2.46.0: optional target month for the savings goal ("save by date") */
   document.getElementById('goalByDate').addEventListener('input', function(e){ S.goalBy = e.target.value || ''; save(); renderGoal(); });
 
@@ -5104,7 +5196,7 @@ function bind(){
     var t = e.target;
     if(t.dataset.shiftDel !== undefined){ S.shifts.splice(+t.dataset.shiftDel, 1); save(); renderAll(); }
   });
-  document.getElementById('rateInput').addEventListener('input', function(e){ S.rate = num(e.target.value); save(); renderAll(); });
+  document.getElementById('rateInput').addEventListener('input', function(e){ var v = num(e.target.value); if(v < 0) v = 0; S.rate = v; save(); renderAll(); });
   document.getElementById('freqSelect').addEventListener('change', function(e){ S.freq = e.target.value; save(); renderAll(); });
   document.getElementById('paydayWeekday').addEventListener('change', function(e){ S.paydayWeekday = num(e.target.value, 2); save(); renderAll(); });
   document.getElementById('lastPaydayInput').addEventListener('change', function(e){ S.lastPayday = e.target.value || ''; save(); renderAll(); });
@@ -5260,7 +5352,7 @@ function bind(){
   /* bills inputs */
   document.getElementById('addBillBtn').addEventListener('click', function(){
     var name = document.getElementById('billName').value.trim();
-    var amt = num(document.getElementById('billAmount').value);
+    var amt = Math.max(0, num(document.getElementById('billAmount').value));
     if(!name){ alert('Give the bill a name first.'); return; }
     S.bills.push({ name: name, amount: amt, due: document.getElementById('billDue').value,
       auto: document.getElementById('billAuto').checked, paid: false, note: '' });

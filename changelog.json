@@ -1,6 +1,42 @@
 {
   "versions": [
     {
+      "v": "2.53.0",
+      "version": "2.53.0",
+      "date": "Nov 25, 2026",
+      "notify": true,
+      "notes": [
+        "A negative meal break on a shift no longer adds paid hours, and a negative saved balance no longer pushes the savings-goal date out: both are now capped at $0 \u2014 an 8-hour shift with a \"-30 min\" meal used to pay 8.5 hours, and \"-$500\" saved read as $500 further from the goal. The extra-hours what-if also never shows lost money for extra work. Normal math unchanged."
+      ]
+    },
+    {
+      "v": "2.52.0",
+      "version": "2.52.0",
+      "date": "Nov 24, 2026",
+      "notify": true,
+      "notes": [
+        "A negative bill or budget category typed in no longer shrinks what you owe: both are now capped at $0 \u2014 a \"-$50\" bill used to cut your bills total and inflate what looked left to spend (and the savings-goal date with it). The same clamp now guards the due-soon totals, and a negative price on the Deal Watchlist no longer reads as a deal."
+      ]
+    },
+    {
+      "v": "2.51.0",
+      "version": "2.51.0",
+      "date": "Nov 23, 2026",
+      "notify": true,
+      "notes": [
+        "A deduction typo no longer inflates or wrecks your paycheck: deduction percentages are now capped at 0\u2013100% and flat deductions at $0 or more \u2014 a \"-10%\" federal line used to add phantom money to your take-home, and a 150% line drove net negative. The Paycheck tab now says when a deduction was capped, same as hours/rate since v2.50.0."
+      ]
+    },
+    {
+      "v": "2.50.0",
+      "version": "2.50.0",
+      "date": "Nov 22, 2026",
+      "notify": true,
+      "notes": [
+        "A negative hours or rate typed in no longer shows a negative paycheck: both are now capped at $0 \u2014 with a note in the Paycheck tab saying a value was capped \u2014 instead of a negative gross flowing through the breakdown, the Plan tab, and the what-if raise preview."
+      ]
+    },
+    {
       "v": "2.49.0",
       "version": "2.49.0",
       "date": "Nov 20, 2026",
