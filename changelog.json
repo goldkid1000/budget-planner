@@ -1,6 +1,33 @@
 {
   "versions": [
     {
+      "v": "2.56.0",
+      "version": "2.56.0",
+      "date": "Dec 1, 2026",
+      "notify": true,
+      "notes": [
+        "A negative number hiding in an old saved week \u2014 a Work Log total, gross or net below $0, or a negative side-income or starting-money figure \u2014 no longer drags the Work Log history totals or the My Money money-on-hand below zero: stored values are cleaned to $0 on load, and the Work Log\u2019s saved pay breakdowns are capped at $0 too. Normal math unchanged."
+      ]
+    },
+    {
+      "v": "2.55.0",
+      "version": "2.55.0",
+      "date": "Nov 30, 2026",
+      "notify": true,
+      "notes": [
+        "Typing negative hours no longer stores them: hours are now capped at 0, so the paycheck line can\u2019t read \u201c-5 hrs\u201d while paid hours read 0, and the extra-hours advice no longer counts negative hours as straight-time headroom. Old saves with negative hours are cleaned up on load. Normal math unchanged."
+      ]
+    },
+    {
+      "v": "2.54.0",
+      "version": "2.54.0",
+      "date": "Nov 29, 2026",
+      "notify": true,
+      "notes": [
+        "Typing a negative savings balance in My Money no longer shows the goal card further from the goal with a negative progress % \u2014 savings is now capped at $0 there, in the goal card itself, and on statement import, matching the Goal tab. A negative checking balance is still allowed: a real overdraft is negative. Normal math unchanged."
+      ]
+    },
+    {
       "v": "2.53.0",
       "version": "2.53.0",
       "date": "Nov 25, 2026",

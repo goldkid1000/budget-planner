@@ -1,7 +1,7 @@
-/* Budget Planner v2.53.0 — all data stays in localStorage on this device. */
+/* Budget Planner v2.56.0 — all data stays in localStorage on this device. */
 'use strict';
 
-var APP_VERSION = '2.53.0';
+var APP_VERSION = '2.56.0';
 
 /* ---------- pure math helpers (also used by node tests) ---------- */
 function round2(n){ return Math.round((n + Number.EPSILON) * 100) / 100; }
@@ -663,6 +663,12 @@ function paydayAnchorMismatch(freq, lastPayday, paydayWeekday){
    wlPayBreakdown in the app section from one calcPaycheck run). Returns
    null for anything unusable so the renderer can fall back to computing
    the breakdown live from the week's logged hours. */
+/* v2.56.0: a stored pay breakdown with a negative amount used to pass
+   straight through — wlNormPay is the choke point every reader shares
+   (wlEntryPay + normalizeState), so clamp here. calcPaycheck never
+   produces negatives, but an old save or sync import can still carry
+   them, and a negative stored net used to drag the Work Log history
+   totals below zero. Money and hours are never negative in a paycheck. */
 function wlNormPay(v){
   if(!v || typeof v !== 'object' || Array.isArray(v)) return null;
   function lines(a){
@@ -671,17 +677,17 @@ function wlNormPay(v){
     for(var i = 0; i < a.length; i++){
       var l = a[i];
       if(!l || typeof l.label !== 'string' || !l.label) return null;
-      out.push({ label: l.label, amt: round2(num0(l.amt)) });
+      out.push({ label: l.label, amt: round2(Math.max(0, num0(l.amt))) });
     }
     return out;
   }
   var taxes = lines(v.taxes), deductions = lines(v.deductions);
   if(!taxes || !deductions) return null;
-  return { gross: round2(num0(v.gross)), regHrs: num0(v.regHrs),
-           otHrs: num0(v.otHrs), otAmt: round2(num0(v.otAmt)),
-           taxes: taxes, taxesTotal: round2(num0(v.taxesTotal)),
-           deductions: deductions, dedTotal: round2(num0(v.dedTotal)),
-           totalTaken: round2(num0(v.totalTaken)), net: round2(num0(v.net)),
+  return { gross: round2(Math.max(0, num0(v.gross))), regHrs: Math.max(0, num0(v.regHrs)),
+           otHrs: Math.max(0, num0(v.otHrs)), otAmt: round2(Math.max(0, num0(v.otAmt))),
+           taxes: taxes, taxesTotal: round2(Math.max(0, num0(v.taxesTotal))),
+           deductions: deductions, dedTotal: round2(Math.max(0, num0(v.dedTotal))),
+           totalTaken: round2(Math.max(0, num0(v.totalTaken))), net: round2(Math.max(0, num0(v.net))),
            estimate: !!v.estimate };
 }
 /* v2.18.0: add whole months without overflowing into the month after.
@@ -828,9 +834,13 @@ function extraHoursNet(extraH, currentHrs, rate, margRate){
      (+5 hrs at -$16 read as -$60/week on the Paycheck tab's what-if) —
      calcPaycheck already clamps its own rate, but this helper takes
      S.rate straight from state, so clamp here and never return a
-     negative take-home for extra work. */
+     negative take-home for extra work.
+     v2.55.0: negative current hours used to read as headroom below zero
+     (+45 hrs at a -5 hr base priced all 45 straight, $540, instead of
+     40 straight + 5 OT, $570) — clamp the base at 0 so the 40-hour
+     straight-time allowance is never more than 40. */
   var r = Math.max(0, num0(rate));
-  var straight = Math.max(0, 40 - num0(currentHrs));
+  var straight = Math.max(0, 40 - Math.max(0, num0(currentHrs)));
   var straightH = Math.min(Math.max(0, num0(extraH)), straight);
   var otH = Math.max(0, num0(extraH) - straight);
   return Math.max(0, (straightH + otH * 1.5) * r * (1 - num0(margRate)));
@@ -838,7 +848,10 @@ function extraHoursNet(extraH, currentHrs, rate, margRate){
 function extraHoursForNet(weeklyNet, currentHrs, rate, margRate){
   var perHour = num0(rate) * (1 - num0(margRate));
   if(perHour <= 0 || num0(weeklyNet) <= 0) return 0;
-  var straight = Math.max(0, 40 - num0(currentHrs));
+  /* v2.55.0: same headroom read as extraHoursNet — a negative base used
+     to count as straight hours below zero (a -5 hr base left 45 straight
+     hours, so a $500/wk shortfall asked for 41.67 hrs instead of 41.11). */
+  var straight = Math.max(0, 40 - Math.max(0, num0(currentHrs)));
   var straightNet = straight * perHour;
   if(num0(weeklyNet) <= straightNet) return num0(weeklyNet) / perHour;
   return straight + (num0(weeklyNet) - straightNet) / (perHour * 1.5);
@@ -1552,6 +1565,10 @@ function normalizeState(){
   S.saved = Math.max(0, num(S.saved));
   S.goal = Math.max(0, num(S.goal));
   S.rate = Math.max(0, num(S.rate));
+  /* v2.55.0: hours join the same load clamp — a negative hours value in
+     an old save used to survive reloads and echo "-5 hrs" in the paycheck
+     summary line (setHours is the only writer, and it clamps now too). */
+  S.hours = Math.max(0, num(S.hours));
 /* v2.22.0: Loans tab state — backfill + sanitize so old saves keep working */
 if(!Array.isArray(S.loans)) S.loans = [];
 S.loans = normLoans(S.loans);
@@ -1562,6 +1579,10 @@ if(!S.ded) S.ded = { ss: 6.2, medicare: 1.45, federal: 0, ny: 0, fli: 0, k401: 0
 /* v2.3.0: Earn tab state */
 if(!S.earn || typeof S.earn !== 'object') S.earn = {};
 if(S.earnAdded === undefined || S.earnAdded === null) S.earnAdded = 0;
+/* v2.56.0: same clamp class — a negative side-income figure in an old
+   save or sync import used to sit in state. The only writer (the Earn
+   tab midpoint) is never negative, but stored values clean up on load. */
+S.earnAdded = Math.max(0, num(S.earnAdded));
 /* v2.5.0: Possible Hours planner state — backfill + normalize to 7 days */
 if(!S.planHours || !Array.isArray(S.planHours.school) || !Array.isArray(S.planHours.break)){
   S.planHours = JSON.parse(JSON.stringify(DEFAULTS.planHours));
@@ -1628,6 +1649,11 @@ if(S.planHours.term !== 'break') S.planHours.term = 'school';
   if(!ph.breakCal.times || typeof ph.breakCal.times !== 'object' || Array.isArray(ph.breakCal.times)) ph.breakCal.times = {};
   Object.keys(ph.breakCal.times).forEach(function(k){ ph.breakCal.times[k] = normTimePair(ph.breakCal.times[k]); });
   if(!Array.isArray(S.workLog)) S.workLog = [];
+  /* v2.56.0: a negative week total / gross / net in an old save used to
+     survive reloads — num(-5) is truthy, so `num(w.total) || days sum`
+     kept -5 while the days showed positive, and wlStats summed the
+     negative into the history totals. Days already clamp at 0 above;
+     clamp the totals too (a negative total falls back to the days sum). */
   S.workLog = S.workLog.filter(function(w){
     return w && typeof w.week === 'string' && Array.isArray(w.days);
   }).map(function(w){
@@ -1635,8 +1661,8 @@ if(S.planHours.term !== 'break') S.planHours.term = 'school';
     for(var i = 0; i < 7; i++){ var n = num(w.days[i]); days.push(n > 0 ? Math.min(12, n) : 0); }
     return { id: w.id || ('wl' + w.week), week: w.week, days: days,
              times: normWeekTimes(w.times),
-             total: num(w.total) || days.reduce(function(a, v){ return a + v; }, 0),
-             gross: num(w.gross), net: num(w.net),
+             total: Math.max(0, num(w.total)) || days.reduce(function(a, v){ return a + v; }, 0),
+             gross: Math.max(0, num(w.gross)), net: Math.max(0, num(w.net)),
              /* v2.12.0: the week's full pay breakdown, when saved */
              pay: wlNormPay(w.pay) };
   });
@@ -1674,6 +1700,11 @@ if(S.ded.fica !== undefined){
 }
 if(S.calibration !== undefined) delete S.calibration;
 if(S.startingMoney === undefined) S.startingMoney = null;
+/* v2.56.0: a negative starting-money override in an old save used to sit
+   in state and flow into the My Money "money on hand" read as a
+   negative — the input clamps at 0, but old saves don't. Clamp numeric
+   values at 0; null/'' still mean "not set". */
+if(S.startingMoney !== null && S.startingMoney !== '' && isFinite(Number(S.startingMoney))) S.startingMoney = Math.max(0, num(S.startingMoney));
 if(S.stubSaved === undefined) S.stubSaved = null;
 if(!S.shifts) S.shifts = JSON.parse(JSON.stringify(DEFAULTS.shifts));
 if(!S.hoursMode) S.hoursMode = 'total';
@@ -4273,8 +4304,14 @@ function renderGoal(){
   if(document.activeElement !== savedEl) savedEl.value = S.saved;
   /* v2.46.0: old saves predate the target date — blank, not a crash */
   if(goalByEl && document.activeElement !== goalByEl) goalByEl.value = S.goalBy || '';
-  var toGo = Math.max(S.goal - S.saved, 0);
-  var pct = S.goal > 0 ? Math.min(100, Math.round(S.saved / S.goal * 100)) : 0;
+  /* v2.54.0: same clamp class — a negative saved balance (typed in My
+     Money, or imported from a statement) used to show the goal card
+     $500 further from the goal with a NEGATIVE progress % and a negative
+     scaleX on the bar, until the next reload. Clamp here, the choke
+     point, so every path is covered. */
+  var savedNow = Math.max(0, num(S.saved));
+  var toGo = Math.max(S.goal - savedNow, 0);
+  var pct = S.goal > 0 ? Math.min(100, Math.round(savedNow / S.goal * 100)) : 0;
   /* progress bar fills via transform (scaleX) so it animates cheaply */
   var fill = document.getElementById('goalFill');
   if(fill) fill.style.transform = 'scaleX(' + (pct / 100) + ')';
@@ -4689,7 +4726,9 @@ function applyStatement(){
   document.querySelectorAll('input[name="stmtAccount"]').forEach(function(r){ if(r.checked) account = r.value; });
   if(pendingImport.balance != null){
     if(account === 'checking') S.checking = pendingImport.balance;
-    else S.saved = pendingImport.balance;
+    /* v2.54.0: a negative savings balance from a statement is a typo, not
+       a state — clamp at 0 (checking stays unclamped: overdraft is real). */
+    else S.saved = Math.max(0, num(pendingImport.balance));
   }
   if(pendingImport.statementDate) S.balanceDate = pendingImport.statementDate;
   /* v2.29.0: imports now ADD to what's already here (duplicates skipped),
@@ -5121,7 +5160,11 @@ function bind(){
   document.getElementById('goalByDate').addEventListener('input', function(e){ S.goalBy = e.target.value || ''; save(); renderGoal(); });
 
   /* paycheck inputs */
-  function setHours(v){ S.hours = num(v); save(); renderAll(); }
+  /* v2.55.0: hours is the last typed numeric without a handler clamp
+     (rate/goal/saved/savings/bills/loans/categories/deductions/meal/break
+     all clamp at 0) — typing -5 used to store -5, echo "-5 hrs" in the
+     paycheck summary line while paid read 0, and persist in localStorage. */
+  function setHours(v){ var h = num(v); if(h < 0) h = 0; S.hours = h; save(); renderAll(); }
   document.getElementById('hoursSlider').addEventListener('input', function(e){ setHours(e.target.value); });
   document.getElementById('hoursInput').addEventListener('input', function(e){ setHours(e.target.value); });
   document.getElementById('hoursModeTotal').addEventListener('click', function(){ S.hoursMode = 'total'; save(); renderAll(); });
@@ -5329,7 +5372,11 @@ function bind(){
       document.getElementById('whatsNewModal').hidden = true;
     }
   });
-  document.getElementById('savingsBalInput').addEventListener('input', function(e){ S.saved = num(e.target.value); save(); renderBudget(); renderMyMoney(); });
+  /* v2.54.0: same clamp as the Goal tab's savedAmount handler — a negative
+     savings balance is a typo, not a state (checking next door stays
+     unclamped: a real overdraft is negative). Also refresh the goal
+     card, or it keeps showing the old saved figure after typing here. */
+  document.getElementById('savingsBalInput').addEventListener('input', function(e){ var v = num(e.target.value); if(v < 0) v = 0; S.saved = v; save(); renderBudget(); renderMyMoney(); renderGoal(); });
   /* Checking balance also feeds the budget anchor (saved + checking) —
      refresh the budget summary too, or "You'll have left" stays stale. */
   document.getElementById('checkingBalInput').addEventListener('input', function(e){ S.checking = num(e.target.value); save(); renderMyMoney(); renderBudgetSummary(); });
