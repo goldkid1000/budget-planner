@@ -1,6 +1,15 @@
 {
   "versions": [
     {
+      "v": "2.57.0",
+      "version": "2.57.0",
+      "date": "Dec 2, 2026",
+      "notify": true,
+      "notes": [
+        "A bad payday weekday hiding in an old save or sync import \u2014 a 9, -1, 2.5 or \"2\" \u2014 used to freeze the whole page on load: the next-payday countdown looped forever looking for a weekday that does not exist. Weekdays are now clamped to 0..6 (Tuesday when unusable), so the countdown always lands. Normal math unchanged."
+      ]
+    },
+    {
       "v": "2.56.0",
       "version": "2.56.0",
       "date": "Dec 1, 2026",

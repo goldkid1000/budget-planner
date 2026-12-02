@@ -1,7 +1,7 @@
-/* Budget Planner v2.56.0 — all data stays in localStorage on this device. */
+/* Budget Planner v2.57.0 — all data stays in localStorage on this device. */
 'use strict';
 
-var APP_VERSION = '2.56.0';
+var APP_VERSION = '2.57.0';
 
 /* ---------- pure math helpers (also used by node tests) ---------- */
 function round2(n){ return Math.round((n + Number.EPSILON) * 100) / 100; }
@@ -652,7 +652,10 @@ function paydayAnchorMismatch(freq, lastPayday, paydayWeekday){
   if(!lastPayday) return null;
   var pa = new Date(String(lastPayday) + 'T12:00:00');
   if(!isFinite(pa)) return null;
-  var wd = (paydayWeekday === undefined || paydayWeekday === null) ? 2 : num0(paydayWeekday);
+  /* v2.57.0: clamp wd before DAYS[wd] — a stored 9 used to print
+     "not a undefined" in the flag text. */
+  var wd = (paydayWeekday === undefined || paydayWeekday === null) ? 2 : Math.floor(num0(paydayWeekday));
+  if(wd < 0 || wd > 6) wd = 2;
   if(pa.getDay() === wd) return null;
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var when = pa.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -1726,7 +1729,12 @@ S.shifts.forEach(function(sh){
 });
 if(S.breakTotal === undefined) S.breakTotal = 0;
 S.breakTotal = Math.max(0, num(S.breakTotal));
-if(S.paydayWeekday === undefined || S.paydayWeekday === null) S.paydayWeekday = 2;
+/* v2.57.0: a stored payday weekday outside 0..6 (or a non-integer, or a
+   string from a sync import) used to survive load and hang nextPaydayInfo
+   — its `while(d.getDay() !== wd)` loop can never land on 9, -1 or "2".
+   Clamp to a real weekday here, defaulting to Tuesday (2) like before. */
+var pwd = Math.floor(num(S.paydayWeekday, 2));
+S.paydayWeekday = (pwd >= 0 && pwd <= 6) ? pwd : 2;
 if(S.lastPayday === undefined) S.lastPayday = '';
 if(!S.statementTxns) S.statementTxns = [];
 if(S.statementInfo === undefined) S.statementInfo = null;
@@ -1755,7 +1763,13 @@ function effectiveHours(){
 function nextPaydayInfo(nowOpt){
   var now = nowOpt || new Date();
   var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  var wd = (S.paydayWeekday === undefined || S.paydayWeekday === null) ? 2 : num(S.paydayWeekday, 2);
+  /* v2.57.0: clamp wd to a real weekday — a stored 9, -1, 2.5 or "2"
+     (string, strict !==) used to spin `while(d.getDay() !== wd)` forever
+     and freeze the page on load, since getDay() only returns 0..6.
+     normalizeState clamps the stored value too; this is the choke point
+     so a hand-set S can never hang the countdown either. */
+  var wd = Math.floor(num(S.paydayWeekday, 2));
+  if(wd < 0 || wd > 6) wd = 2;
   var freq = S.freq || 'weekly';
   function atNoon(d){ return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12); }
   if(freq === 'weekly'){
