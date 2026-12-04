@@ -1,6 +1,24 @@
 {
   "versions": [
     {
+      "v": "2.59.0",
+      "version": "2.59.0",
+      "date": "Dec 4, 2026",
+      "notify": true,
+      "notes": [
+        "An impossible calendar date hiding in a bank CSV row \u2014 \"February 30\" or \"month 13\" \u2014 used to import as a real transaction, and a \"2026-13-01\" row sorted after every real 2026 date, so it hijacked the statement date and the reported latest balance. Dates are now checked against the real calendar (including leap years) on import, and a bill \"due February 30\" no longer rolls over to March 2 in the due-soon math. Bad rows are skipped; valid dates and the goal math are unchanged."
+      ]
+    },
+    {
+      "v": "2.58.0",
+      "version": "2.58.0",
+      "date": "Dec 3, 2026",
+      "notify": true,
+      "notes": [
+        "An impossible shift time hiding in an old save or sync import \u2014 \"25:00\" or \"12:60\" \u2014 used to pay phantom hours (a \"16:00\u201312:60\" shift paid 21 hours) and print as a wrong 12-hour time (\"25:00\" showed as 1:00 PM). Times are now range-checked to real clock times (00:00\u201323:59) on load and in the math, so a bad time reads as no shift at all. Normal shifts, overnight shifts and the goal math are unchanged."
+      ]
+    },
+    {
       "v": "2.57.0",
       "version": "2.57.0",
       "date": "Dec 2, 2026",

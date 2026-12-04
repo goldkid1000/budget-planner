@@ -1,7 +1,7 @@
-/* Budget Planner v2.57.0 — all data stays in localStorage on this device. */
+/* Budget Planner v2.59.0 — all data stays in localStorage on this device. */
 'use strict';
 
-var APP_VERSION = '2.57.0';
+var APP_VERSION = '2.59.0';
 
 /* ---------- pure math helpers (also used by node tests) ---------- */
 function round2(n){ return Math.round((n + Number.EPSILON) * 100) / 100; }
@@ -19,9 +19,29 @@ function toMinutes(timeStr){
   var parts = String(timeStr || '').split(':');
   var h = parseInt(parts[0], 10), m = parseInt(parts[1], 10);
   if(!isFinite(h) || !isFinite(m)) return 0;
+  /* v2.58.0: an impossible time is not a time — hour 0..23, minute
+     0..59, anything else reads as unset (0). A "25:00" or "12:60" from
+     an old save or sync import used to turn into phantom minutes
+     ("16:00–12:60" paid 21 hrs; "23:00–25:00" paid 2), and the
+     formatters mislabeled it ("25:00" printed as 1:00 PM). Every
+     caller shares this choke point, so one clamp fixes the shift math,
+     the class-overlap checks, the sleep math and the formatters. */
+  if(h < 0 || h > 23 || m < 0 || m > 59) return 0;
   return h * 60 + m;
 }
+/* is this a real clock time? Same range rule as toMinutes, kept lenient
+   on shape ("9:30" counts) so callers that never stored a normalized
+   pair still work. calcShiftHours / exactMinutes use it so an impossible
+   time reads as no shift at all, not as midnight (an invalid end
+   collapsing to 00:00 would otherwise roll overnight: "16:00–12:60"
+   paid 8 hrs after the toMinutes clamp alone). */
+function validTimeStr(timeStr){
+  var parts = String(timeStr || '').split(':');
+  var h = parseInt(parts[0], 10), m = parseInt(parts[1], 10);
+  return isFinite(h) && isFinite(m) && h >= 0 && h <= 23 && m >= 0 && m <= 59;
+}
 function calcShiftHours(startStr, endStr){
+  if(!validTimeStr(startStr) || !validTimeStr(endStr)) return 0;
   var s = toMinutes(startStr), e = toMinutes(endStr);
   /* v2.44.0: equal times are a zero-length shift, not a 24-hour one —
      end BEFORE start still rolls past midnight (overnight), but end
@@ -54,6 +74,7 @@ function fmtHrs(h){
 /* v2.7.0: exact durations — integer minutes between two "HH:MM" times
    (overnight rolls past midnight, same rule as calcShiftHours) */
 function exactMinutes(startStr, endStr){
+  if(!validTimeStr(startStr) || !validTimeStr(endStr)) return 0;
   var s = toMinutes(startStr), e = toMinutes(endStr);
   /* v2.44.0: same zero-length rule as calcShiftHours — equal times are
      0 minutes, not a full day (a class typed 08:00–08:00 used to count
@@ -83,7 +104,7 @@ function fmtHrsExact(h){
    invented here — a missing time stays missing. The caller prefixes
    the marker (💼, or ⚠️ on a conflict), same as the other lines. */
 function fmtTime12(t){
-  var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
+  var m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(t || ''));
   if(!m) return '';
   var h = +m[1], ap = h >= 12 ? 'PM' : 'AM', h12 = h % 12; if(h12 === 0) h12 = 12;
   return h12 + ':' + m[2] + ' ' + ap;
@@ -373,15 +394,55 @@ function parseAmount(raw){
   if(!isFinite(n)) return null;
   return neg ? -Math.abs(n) : n;
 }
+/* v2.59.0: a calendar date must be a real one. "2026-02-30" / "02/30/2026"
+/   from a bank CSV row used to import as a real transaction — and a
+   "2026-13-01" row sorts after every real 2026 date, so it hijacked the
+   statement date AND the reported latest balance. Same clamp class as the
+   v2.57.0 weekday clamp and the v2.58.0 time clamp: validate, else null
+   (the import loop already skips null dates). */
+function daysInMonth(y, m){ /* m is 1..12 */
+  return [31, ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0) ? 29 : 28,
+    31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+}
+function validDateParts(y, m, d){
+  y = +y; m = +m; d = +d;
+  return isFinite(y) && isFinite(m) && isFinite(d) &&
+    m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
+}
+function fmtDateParts(y, m, d){
+  return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+}
 function parseDateLoose(raw){
   var s = String(raw == null ? '' : raw).trim();
   if(!s) return null;
   var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if(m) return m[1] + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[3]).padStart(2, '0');
+  if(m){
+    if(!validDateParts(+m[1], +m[2], +m[3])) return null;
+    return fmtDateParts(+m[1], +m[2], +m[3]);
+  }
   m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
   if(m){
     var y = m[3].length === 2 ? '20' + m[3] : m[3];
-    return y + '-' + String(m[1]).padStart(2, '0') + '-' + String(m[2]).padStart(2, '0');
+    if(!validDateParts(+y, +m[1], +m[2])) return null;
+    return fmtDateParts(+y, +m[1], +m[2]);
+  }
+  /* v2.59.0: the Date fallback rolls "Feb 30" over to Mar 2 — validate the
+     month-name and Y/M/D forms explicitly before trusting new Date. */
+  var MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  m = s.match(/^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/i);
+  if(m){
+    if(!validDateParts(+m[3], MON[m[1].toLowerCase()], +m[2])) return null;
+    return fmtDateParts(+m[3], MON[m[1].toLowerCase()], +m[2]);
+  }
+  m = s.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*,?\s+(\d{4})$/i);
+  if(m){
+    if(!validDateParts(+m[3], MON[m[2].toLowerCase()], +m[1])) return null;
+    return fmtDateParts(+m[3], MON[m[2].toLowerCase()], +m[1]);
+  }
+  m = s.match(/^(\d{4})[\/](\d{1,2})[\/](\d{1,2})/);
+  if(m){
+    if(!validDateParts(+m[1], +m[2], +m[3])) return null;
+    return fmtDateParts(+m[1], +m[2], +m[3]);
   }
   var d = new Date(s);
   if(!isNaN(d.getTime())) return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -1025,7 +1086,11 @@ function parseDueDate(s){
   var parts = String(s).split('-');
   if(parts.length !== 3) return null;
   var d = new Date(+parts[0], +parts[1] - 1, +parts[2]);
-  return isNaN(d.getTime()) ? null : d;
+  /* v2.59.0: same round-trip check as bkParseDate — a bill "due 2026-02-30"
+     used to roll over to Mar 2 and count in the due-soon math. */
+  if(isNaN(d.getTime()) || d.getFullYear() !== +parts[0] ||
+    d.getMonth() !== +parts[1] - 1 || d.getDate() !== +parts[2]) return null;
+  return d;
 }
 function dueSoonBills(bills, nowMs){
   var now = new Date(nowMs);
@@ -1349,7 +1414,7 @@ if (typeof module !== 'undefined' && module.exports){
   module.exports = { round2: round2, money: money, money0: money0, calcPaycheck: calcPaycheck,
     deriveDedFromStub: deriveDedFromStub, wlNormPay: wlNormPay,
     calcShiftHours: calcShiftHours, calcShiftPaidHours: calcShiftPaidHours, defaultMeal: defaultMeal,
-    toMinutes: toMinutes, compareVersions: compareVersions, parseStatementCSV: parseStatementCSV,
+    toMinutes: toMinutes, validTimeStr: validTimeStr, compareVersions: compareVersions, parseStatementCSV: parseStatementCSV,
     suggestWorkWeek: suggestWorkWeek, suggestPaidFor: suggestPaidFor, suggestEditedTotal: suggestEditedTotal,
     suggestWeekendOk: suggestWeekendOk, suggestShiftOverlaps: suggestShiftOverlaps,
     calcDiscount: calcDiscount, calcUnit: calcUnit,
@@ -1361,7 +1426,7 @@ if (typeof module !== 'undefined' && module.exports){
     simulateLoan: simulateLoan, simulateLoanPlan: simulateLoanPlan, paycheckFlags: paycheckFlags,
     zeroShiftWarnings: zeroShiftWarnings,
     paydayAnchorMismatch: paydayAnchorMismatch,
-    fmtTime12: fmtTime12, workLineText: workLineText, applySuggestEdits: applySuggestEdits,
+    fmtTime12: fmtTime12, parseDateLoose: parseDateLoose, workLineText: workLineText, applySuggestEdits: applySuggestEdits,
     STATE_TAX_2026: STATE_TAX_2026, FEDERAL_BRACKETS_2026: FEDERAL_BRACKETS_2026,
     FEDERAL_STD_DED_2026: FEDERAL_STD_DED_2026,
     SS_WAGE_BASE_2026: SS_WAGE_BASE_2026, ADDL_MEDICARE_THRESHOLD_2026: ADDL_MEDICARE_THRESHOLD_2026 };
@@ -1479,7 +1544,11 @@ function loadState(){
 }
 var S = loadState();
 function normTimePair(v){
-  function ok(s){ return typeof s === 'string' && /^\d{2}:\d{2}$/.test(s) ? s : ''; }
+  /* v2.58.0: shape alone is not enough — "25:00" matches \d{2}:\d{2}
+     but is not a time. Range-check on load so an old save or sync
+     import carrying one falls back to blank instead of paying phantom
+     shift hours. */
+  function ok(s){ return typeof s === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(s) ? s : ''; }
   if(!v || typeof v !== 'object') return { s: '', e: '' };
   return { s: ok(v.s), e: ok(v.e) };
 }
@@ -1491,7 +1560,9 @@ function normWeekTimes(v){
 }
 
 function normSleep(v){
-  function okTime(s){ return typeof s === 'string' && /^\d{2}:\d{2}$/.test(s) ? s : ''; }
+  /* v2.58.0: same range check as normTimePair — a "25:00" wake/bed
+     from an old save used to survive load and feed the sleep math. */
+  function okTime(s){ return typeof s === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(s) ? s : ''; }
   if(!v || typeof v !== 'object') v = {};
   var g = parseFloat(v.goalHrs); if(!isFinite(g)) g = 8;
   g = Math.min(12, Math.max(5, g));
@@ -1866,7 +1937,7 @@ function fmtHrsInput(v){
   return String(n);
 }
 function fmtTimeShort(t){
-  var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
+  var m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(t || ''));
   if(!m) return '';
   var h = +m[1], ap = h >= 12 ? 'p' : 'a';
   var h12 = h % 12; if(h12 === 0) h12 = 12;
