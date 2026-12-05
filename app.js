@@ -1,7 +1,7 @@
-/* Budget Planner v2.59.0 — all data stays in localStorage on this device. */
+/* Budget Planner v2.60.0 — all data stays in localStorage on this device. */
 'use strict';
 
-var APP_VERSION = '2.59.0';
+var APP_VERSION = '2.60.0';
 
 /* ---------- pure math helpers (also used by node tests) ---------- */
 function round2(n){ return Math.round((n + Number.EPSILON) * 100) / 100; }
@@ -386,6 +386,11 @@ function parseAmount(raw){
   var s = String(raw == null ? '' : raw).trim();
   if(!s) return null;
   var neg = false;
+  /* v2.60.0: some bank exports write the minus as a Unicode minus
+     (U+2212) or full-width minus (U+FF0D) — parseFloat reads neither,
+     so a "−25.00" row was skipped entirely. Normalize to "-" first,
+     so the parens/trailing-minus checks below see a plain ASCII sign. */
+  s = s.replace(/[\u2212\uFF0D]/g, '-');
   if(/^\(.*\)$/.test(s)){ neg = true; s = s.slice(1, -1); }
   if(/-$/.test(s)){ neg = true; s = s.slice(0, -1); }
   s = s.replace(/[$,\s]/g, '');
@@ -967,6 +972,13 @@ function watchlistStatus(item){
   var seen = num0(item.lastSeen), target = Math.max(0, num0(item.target));
   if(!(seen > 0))
     return { kind: 'none', text: 'No price entered yet — open the link and type the price you see.' };
+  /* v2.60.0: a target of $0 means no target was ever set (the add form
+     stores a blank target as 0) — it used to read as "Not yet — $X above
+     your target" against a target that does not exist, and the row
+     printed "Target: $0.00". Say so plainly instead, and point at the
+     per-item target box below. */
+  if(!(target > 0))
+    return { kind: 'notarget', text: 'No target set — last seen ' + money(seen) + '. Set a target price below to get a Deal alert.' };
   if(seen <= target) return { kind: 'deal', text: 'Deal! ' + money(target - seen) + ' below your target.' };
   return { kind: 'notyet', text: 'Not yet — ' + money(seen - target) + ' above your target.' };
 }
@@ -5148,7 +5160,7 @@ function renderWatchlist(){
       '<h4><a href="' + esc(href) + '" target="_blank" rel="noopener">' + esc(item.name || 'Item') + ' ↗</a></h4>' +
       '<p class="hint">🏪 ' + esc(item.store || 'Other') + '</p>' +
       '<p>Now: ' + (item.lastSeen !== null && item.lastSeen !== undefined && item.lastSeen !== '' ? money(item.lastSeen) : '—') +
-      ' · Target: ' + money(item.target) + '</p>' +
+      ' · Target: ' + (num0(item.target) > 0 ? money(item.target) : '—') + '</p>' +
       '<p class="result-line ' + statusClass + '">' + esc(statusText) + '</p>' +
       '<p class="hint">' + esc(fmtCheckedStamp(item.lastChecked)) + '</p>' +
       '<canvas class="mini-chart" id="wlChart' + i + '" width="300" height="64" aria-label="Price history chart"></canvas>' +
@@ -5158,6 +5170,8 @@ function renderWatchlist(){
       '<button class="btn-primary" data-wl-update="' + i + '" type="button">Update price</button>' +
       '<button class="btn-mini" data-wl-log="' + i + '" type="button">Log price</button>' +
       '<button class="btn-mini" data-wl-check="' + i + '" type="button">Check price now</button>' +
+      '<input type="number" min="0" step="0.01" id="wlTarget' + i + '" placeholder="Target price ($)" aria-label="Target price">' +
+      '<button class="btn-mini" data-wl-target="' + i + '" type="button">Set target</button>' +
       '<button class="btn-mini danger" data-wl-del="' + i + '" type="button">Remove</button>' +
       '</div>';
     list.appendChild(row);
@@ -5673,6 +5687,16 @@ function bind(){
       if(typeof window !== 'undefined' && typeof window.open === 'function') window.open(href, '_blank', 'noopener');
       var hint = document.getElementById('watchlistHint');
       if(hint) hint.textContent = 'Opened ' + S.watchlist[j].name + ' — type the price you see, then tap Update price.';
+    } else if(t.dataset.wlTarget !== undefined){
+      /* v2.60.0: set a target on an item added without one — the add form
+         is the only place a target could be set before, so a blank target
+         was stuck at $0 forever. */
+      var ti = +t.dataset.wlTarget;
+      var targetEl = document.getElementById('wlTarget' + ti);
+      var tv = targetEl ? num(targetEl.value) : 0;
+      if(tv <= 0){ alert('Type a target price first.'); return; }
+      S.watchlist[ti].target = tv;
+      save(); renderWatchlist();
     } else if(t.dataset.wlDel !== undefined){
       S.watchlist.splice(+t.dataset.wlDel, 1);
       save(); renderWatchlist();
