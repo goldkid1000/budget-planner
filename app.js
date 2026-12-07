@@ -1,7 +1,7 @@
-/* Budget Planner v2.60.0 — all data stays in localStorage on this device. */
+/* Budget Planner v2.61.0 — all data stays in localStorage on this device. */
 'use strict';
 
-var APP_VERSION = '2.60.0';
+var APP_VERSION = '2.61.0';
 
 /* ---------- pure math helpers (also used by node tests) ---------- */
 function round2(n){ return Math.round((n + Number.EPSILON) * 100) / 100; }
@@ -728,6 +728,20 @@ function paydayAnchorMismatch(freq, lastPayday, paydayWeekday){
   return 'Your last payday (' + when + ') is a ' + DAYS[pa.getDay()] + ', not a ' + DAYS[wd] +
     ' \u2014 the countdown follows that date, so fix the payday weekday above or the last-payday date.';
 }
+/* v2.61.0: the next-payday line, as one pure builder so the date/countdown
+   and the expected take-home can never disagree. The date string comes
+   from fmtPayday; net is the current paycheck's period net — one week
+   for weekly pay, two weeks for biweekly, the month for monthly — so it
+   is the amount that actually lands on that payday (an estimate when no
+   pay stub is saved, hence the ≈). A $0 or negative net says nothing:
+   with no hours worked there is no check to expect, and a negative net
+   is already flagged by paycheckFlags. */
+function nextPaydayLine(dateStr, daysAway, net){
+  var s = String(dateStr || '') +
+    (daysAway === 0 ? ' \u2014 today!' : daysAway === 1 ? ' \u2014 tomorrow.' : ' \u2014 in ' + daysAway + ' days.');
+  if(num0(net) > 0) s += ' Expect \u2248 ' + money(net) + ' take-home.';
+  return s;
+}
 /* v2.12.0: sanitize a Work Log week's stored pay breakdown (built by
    wlPayBreakdown in the app section from one calcPaycheck run). Returns
    null for anything unusable so the renderer can fall back to computing
@@ -1436,7 +1450,7 @@ if (typeof module !== 'undefined' && module.exports){
     flatPerCheck: flatPerCheck, checksPerYear: checksPerYear, planMonthlyNet: planMonthlyNet, planPerPaycheck: planPerPaycheck, marginalRate: marginalRate,
     extraHoursNet: extraHoursNet, extraHoursForNet: extraHoursForNet, byDateHoursClause: byDateHoursClause,
     simulateLoan: simulateLoan, simulateLoanPlan: simulateLoanPlan, paycheckFlags: paycheckFlags,
-    zeroShiftWarnings: zeroShiftWarnings,
+    zeroShiftWarnings: zeroShiftWarnings, nextPaydayLine: nextPaydayLine,
     paydayAnchorMismatch: paydayAnchorMismatch,
     fmtTime12: fmtTime12, parseDateLoose: parseDateLoose, workLineText: workLineText, applySuggestEdits: applySuggestEdits,
     STATE_TAX_2026: STATE_TAX_2026, FEDERAL_BRACKETS_2026: FEDERAL_BRACKETS_2026,
@@ -4654,8 +4668,9 @@ function renderPaycheckOutputs(){
     }
     var pd = nextPaydayInfo();
     if(pd.date){
-      lines.push('<p><strong>Next payday:</strong> ' + fmtPayday(pd.date) +
-        (pd.daysAway === 0 ? ' \u2014 today!' : pd.daysAway === 1 ? ' \u2014 tomorrow.' : ' \u2014 in ' + pd.daysAway + ' days.') + '</p>');
+      /* v2.61.0: the line now names the expected take-home for that
+         check too — the date alone never said how much lands. */
+      lines.push('<p><strong>Next payday:</strong> ' + esc(nextPaydayLine(fmtPayday(pd.date), pd.daysAway, p.net)) + '</p>');
     }
     /* v2.37.0: last-payday date and payday weekday disagree (biweekly only) */
     var mismatch = paydayAnchorMismatch(S.freq, S.lastPayday, S.paydayWeekday);
