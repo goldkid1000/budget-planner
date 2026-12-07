@@ -1,4 +1,4 @@
-# Budget Planner — v1.2.0
+# Budget Planner — v2.62.0
 
 A simple budget planner that works on iPhone and PC from one link. Dark
 background. No build step — just `index.html` + `app.js` + `style.css` +
@@ -48,6 +48,28 @@ Add to Home Screen; PC: browser menu → Install). Works offline once installed.
 - **Calculators** — Unit price comparison (which size is the better deal?) and a
   discount-stacking calculator (stacked discounts multiply — 20% then 10% is $72 on
   $100, not $70).
+- **Possible Hours** — Plan the hours you *could* work each day around school and
+  track (school week / break week), with optional shift start/end times, a sleep
+  schedule check (late shifts vs lights-out), a Break Calendar for school breaks,
+  and **✨ Suggest my work hours** (pick a target — light / typical / max / custom —
+  and it builds a week around your classes, practices, and workouts). Pay previews
+  run through the same paycheck math as the Paycheck tab. Hours are typed, never
+  dragged — no sliders, no −/+ steppers.
+- **Work Log** — Log the hours you actually worked each week (typed hours +
+  optional shift times), with a pay breakdown per week, records (most hours in a
+  week, average, total earned), and history you can reopen.
+- **Loans** — Track loan balances, APRs, and minimum payments; see months to
+  payoff and total interest, and what an extra monthly payment saves (avalanche:
+  extra always attacks the highest APR first). Loan payments only join Bills once
+  repayment actually starts.
+- **Earn** — Ways to make money from your dorm (surveys, user testing, tutoring,
+  reselling, DevEx cash-out at $0.0038/Robux, and more), each with a plain-words
+  estimate of what it pays. Toggle the ones you do; the total shows on the tab.
+- **Spending insights** (My Money) — Import a bank statement (CSV) and see where
+  your money really went: money in/out, net, spent-per-day, spending by category
+  from the store names on your statement, top 5 places, and every subscription or
+  repeat monthly charge with its yearly cost. With 3+ weeks of history, one tap
+  sets your Budget tab's planned spending from your real average (with Undo).
 
 ## Taxes are an estimate, not a tax filing
 

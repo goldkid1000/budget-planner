@@ -106,9 +106,7 @@ a{color:var(--link)}
 .field.small{margin:0}
 .field.small input{width:90px}
 .inline-inputs{display:flex;gap:10px;align-items:center}
-.inline-inputs input[type=range]{flex:1}
 .inline-inputs input[type=number]{width:90px;flex-shrink:0}
-input[type=range]{accent-color:var(--green);height:32px}
 input[type=checkbox]{accent-color:var(--green)}
 input[type=date]{color-scheme:dark}
 input[type=time]{color-scheme:dark}
@@ -247,7 +245,7 @@ select{appearance:none;-webkit-appearance:none;
     background:rgba(10,14,12,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
     border-top:1px solid var(--line);padding:6px 4px calc(8px + env(safe-area-inset-bottom));justify-content:space-around}
   .bottomnav .nav-btn{border:none;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;
-    font-size:1.15rem;padding:8px 6px;color:var(--faint);text-align:center;border-radius:12px;min-width:44px}
+    font-size:1.15rem;padding:8px 6px;color:var(--faint);text-align:center;border-radius:12px;min-width:38px}
   .bottomnav .nav-btn span{font-size:.68rem;font-weight:600}
   .bottomnav .nav-btn.active{color:var(--green);background:rgba(79,224,142,.1);font-weight:700;box-shadow:none}
 }
@@ -261,7 +259,7 @@ select{appearance:none;-webkit-appearance:none;
   .modal{padding:12px 8px}
   .field.small input{width:76px}
   .card{padding:16px}
-  /* 7 tabs in the bottom bar on small phones */
+  /* 9 tabs in the bottom bar on small phones */
   .bottomnav .nav-btn{font-size:1.05rem;padding:8px 4px}
   .bottomnav .nav-btn span{font-size:.6rem}
 }
@@ -275,7 +273,7 @@ select{appearance:none;-webkit-appearance:none;
   .bottomnav .nav-btn span{font-size:.66rem}
   .check input{width:24px;height:24px}
   .donut-value{font-size:clamp(1.15rem,6.5vw,1.7rem)}
-  .video-list a,.disc-card a,.deal-links a{overflow-wrap:anywhere}
+  .disc-card a,.deal-links a{overflow-wrap:anywhere}
 }
 
 /* ---------- animations ---------- */
@@ -298,8 +296,6 @@ svg.donut circle{transition:stroke-dasharray .45s ease,stroke-dashoffset .45s ea
   #view-budget.active{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
   #view-budget.active > h2{grid-column:1 / -1;margin-bottom:0}
   #view-budget.active .install-row{grid-column:1 / -1}
-  #view-stocks.active{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
-  #view-stocks.active > h2,#view-stocks.active > .hint{grid-column:1 / -1}
   #view-discounts.active{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
   #view-discounts.active > h2{grid-column:1 / -1;margin-bottom:0}
 }
@@ -426,7 +422,6 @@ body{
 .field input:focus,.field select:focus,.add-row input:focus,.add-row select:focus,.add-row textarea:focus,.import-panel textarea:focus{
   border-color:var(--green-hi);box-shadow:0 0 0 3px rgba(46,213,115,.2),0 0 18px rgba(46,213,115,.12)}
 select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%232ed573' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E")}
-input[type=range]{accent-color:var(--green)}
 input[type=checkbox]{accent-color:var(--green)}
 
 /* ---------- rows: hover affordance ---------- */
@@ -439,12 +434,12 @@ input[type=checkbox]{accent-color:var(--green)}
 /* ---------- hints: info-strip treatment ---------- */
 .hint{border-left:3px solid rgba(232,179,75,.45);padding-left:12px}
 
-/* ---------- stocks / discounts cards: unified depth ---------- */
-.stock-card,.disc-card{background:linear-gradient(180deg,#121814,#0c100d);border-radius:14px;
+/* ---------- discounts cards: unified depth ---------- */
+.disc-card{background:linear-gradient(180deg,#121814,#0c100d);border-radius:14px;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.04),0 6px 18px rgba(0,0,0,.35)}
 @media (hover:hover){
-  .stock-card,.disc-card{transition:transform .16s ease,box-shadow .16s ease}
-  .stock-card:hover,.disc-card:hover{transform:translateY(-2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 10px 24px rgba(0,0,0,.45)}
+  .disc-card{transition:transform .16s ease,box-shadow .16s ease}
+  .disc-card:hover{transform:translateY(-2px);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 10px 24px rgba(0,0,0,.45)}
 }
 .disc-card{border-left:3px solid transparent}
 .disc-card:has(.result-line.txn-pos){border-left-color:var(--green)}
@@ -465,11 +460,13 @@ input[type=checkbox]{accent-color:var(--green)}
   color:var(--faint);font-size:.92rem;text-align:center;padding:22px 12px;border:1px dashed var(--line);
   border-radius:12px;margin-top:4px}
 
-/* ---------- mobile: 7-tab bar fitting at 390px ---------- */
+/* ---------- mobile: 9-tab bar fitting at 390px ---------- */
 @media (max-width:1023px){
   .layout{padding-left:14px;padding-right:14px}
   .bottomnav{padding:6px 2px calc(8px + env(safe-area-inset-bottom))}
-  .bottomnav .nav-btn{flex:1 1 0;min-width:44px;min-height:52px;padding:8px 2px;font-size:1.1rem;gap:3px}
+  /* v2.62.0: min-width 38px — 9 × 38 + 4px padding = 346px, fits 390px
+     and 360px phones. min-height stays 52px so targets stay ≥44px tall. */
+  .bottomnav .nav-btn{flex:1 1 0;min-width:38px;min-height:52px;padding:8px 2px;font-size:1.1rem;gap:3px}
   .bottomnav .nav-btn span{font-size:.62rem;line-height:1.15}
   .bottomnav .nav-btn.active{color:#04230f;background:linear-gradient(135deg,#2ed573,#7ce8ab);
     box-shadow:0 4px 14px rgba(46,213,115,.4)}
@@ -526,7 +523,7 @@ input[type=checkbox]{accent-color:var(--green)}
 @media (prefers-reduced-motion:reduce){
   .earn-switch .track,.earn-switch .thumb{transition:none}
 }
-/* 8 tabs fit at 390px */
+/* 9 tabs fit at 390px */
 @media (max-width:600px){
   .bottomnav .nav-btn{font-size:.95rem;padding:8px 2px}
   .bottomnav .nav-btn span{font-size:.56rem}
@@ -599,6 +596,10 @@ body::after{content:"";position:fixed;inset:0;z-index:200;pointer-events:none;op
 /* ---------- view titles ---------- */
 @supports ((-webkit-background-clip:text) or (background-clip:text)){
   .view h2{background:linear-gradient(120deg,#fbf6ea 25%,#e9d3a0 75%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  /* v2.62.0: same emoji exemption the h1 already has — without it, the
+     leading emoji can vanish on iOS Safari (gradient fill + transparent
+     text-fill paints the emoji transparent too). */
+  .view h2 .h2-emoji{background:none;-webkit-background-clip:border-box;background-clip:border-box;-webkit-text-fill-color:initial}
 }
 .view h2::after{background:linear-gradient(90deg,var(--gold,#d4af6a),transparent);width:56px;height:2px}
 
@@ -662,7 +663,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
 /* ---------- footer hairline ---------- */
 .footer{border-top:1px solid rgba(212,175,106,.16)}
 
-/* ---------- mobile: edge-to-edge, 8 tabs, 44px+ targets ---------- */
+/* ---------- mobile: edge-to-edge, 9 tabs, 44px+ targets ---------- */
 @media (max-width:1023px){
   .bottomnav{background:rgba(13,10,6,.94);border-top:1px solid rgba(212,175,106,.2)}
   .bottomnav .nav-btn.active{color:#241a0b;background:linear-gradient(135deg,#d4af6a,#f2ddab);
@@ -697,11 +698,7 @@ select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/
   overflow:hidden;text-overflow:ellipsis}
 .plan-times-btn.has{color:var(--gold-hi,#f2ddab);border-color:rgba(212,175,106,.65)}
 .plan-times-btn.open{background:rgba(212,175,106,.14);color:var(--ink)}
-.plan-step{width:44px;height:44px;flex-shrink:0;border-radius:50%;
-  border:1px solid var(--input-line);background:var(--card2);color:var(--ink);
-  font-size:1.3rem;font-weight:700;line-height:1;cursor:pointer;
-  display:flex;align-items:center;justify-content:center;padding:0}
-.plan-step:active{border-color:var(--green);background:var(--green-soft)}
+/* v2.62.0: stepper-button rules removed with the −/+ steppers — hours are typed. */
 .plan-total-line{font-size:1.05rem;margin-top:14px}
 .plan-total-line strong,.plan-pay-num,.plan-compare-net{
   font-family:Georgia,'Times New Roman',serif}
@@ -1055,3 +1052,26 @@ summary:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .ins-subtotal{margin-top:10px}
 .ins-plan{margin-top:18px;padding:14px;border:1px solid rgba(212,175,106,.35);border-radius:12px;background:rgba(212,175,106,.06)}
 .ins-plan p{margin:0 0 10px}
+
+/* ================================================================
+   v2.62.0 — texture + polish pass. Same Sovereign language
+   (champagne gold on warm charcoal, no 4th theme layer), CSS only,
+   same selectors / same JS contract.
+   - Cards: a stronger top hairline so each card reads as a raised
+     slab, and a faint per-tab accent tint on the card-title rule
+     (Paycheck reads green-gold, Hours amber, the rest gold).
+   - Donut: a deeper champagne halo and a soft inner ring shadow on
+     the centre disc, so the donut reads as a physical gauge. The
+     sheen stays under prefers-reduced-motion: no-preference.
+   - Result lines: tabular numerals on .result-box p too (the
+     v2.13.0 rule already covered .result-box / .donut-summary).
+   - Grain overlay untouched; it sits above the modal by design.
+   ================================================================ */
+.card{box-shadow:var(--shadow),inset 0 1px 0 rgba(242,221,171,.11),inset 0 0 0 1px rgba(212,175,106,.05)}
+#view-paycheck .card > h3:first-child::after{background:linear-gradient(90deg,#8fe3b0,transparent)}
+#view-hours .card > h3:first-child::after{background:linear-gradient(90deg,#e8c47c,transparent)}
+#view-mymoney .card > h3:first-child::after{background:linear-gradient(90deg,#f2ddab,transparent)}
+.donut-wrap::before{background:radial-gradient(circle,rgba(212,175,106,.23) 0%,rgba(201,151,63,.11) 48%,transparent 68%)}
+.donut-card::before{background:radial-gradient(circle,rgba(212,175,106,.13),transparent 65%)}
+.donut-center{box-shadow:inset 0 0 26px rgba(0,0,0,.38);border-radius:50%}
+.result-box p{font-variant-numeric:tabular-nums}

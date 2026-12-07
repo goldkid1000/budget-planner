@@ -1,6 +1,19 @@
 {
   "versions": [
     {
+      "v": "2.62.0",
+      "version": "2.62.0",
+      "date": "Dec 6, 2026",
+      "notify": true,
+      "notes": [
+        "Bottom tab bar now fits all 9 tabs on a 390px phone — the last tab (Calc) used to lose ~10px off the right edge, and ~40px on 360px phones. Tab buttons are a touch narrower but stay 52px tall, so touch targets are unchanged.",
+        "Hours are typed everywhere now, no sliders or −/+ steppers: the Paycheck tab's hours slider is gone (type hours in the box), and the −/+ buttons on Possible Hours and Work Log day rows are gone (type hours in the field). Same math, same fields.",
+        "Section titles (📊 Your budget, 🧾 Paycheck, 🕐 Possible hours…) keep their emoji on iOS Safari — the leading emoji is now exempt from the gradient text fill, the same fix the header already had.",
+        "Monthly take-home is now rounded to the cent before it feeds the savings-goal projection, so sub-cent float drift can't reach the goal date. Goal and paycheck math otherwise unchanged.",
+        "README finally matches the app (it still said v1.2.0) and the offline What's New history is complete again. Texture pass: stronger card hairlines, a faint per-tab accent tint on card titles, a deeper donut halo with an inner ring shadow, and tabular numerals on result lines — same Sovereign gold-on-charcoal look, no new theme."
+      ]
+    },
+    {
       "v": "2.61.0",
       "version": "2.61.0",
       "date": "Dec 6, 2026",

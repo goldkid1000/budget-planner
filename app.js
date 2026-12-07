@@ -1,7 +1,7 @@
 /* Budget Planner v2.61.0 — all data stays in localStorage on this device. */
 'use strict';
 
-var APP_VERSION = '2.61.0';
+var APP_VERSION = '2.62.0';
 
 /* ---------- pure math helpers (also used by node tests) ---------- */
 function round2(n){ return Math.round((n + Number.EPSILON) * 100) / 100; }
@@ -638,7 +638,7 @@ function calcPaycheck(hours, rate, ded, freq, estimate){
   var totalDed = round2(taxesTotal + dedTotal);
   var net = round2(periodGross - totalDed);
   var effRate = periodGross > 0 ? totalDed / periodGross : 0;
-  var monthlyNet = weeklyGross * (1 - effRate) * (52 / 12);
+  var monthlyNet = round2(weeklyGross * (1 - effRate) * (52 / 12));
   return { weeklyGross: weeklyGross, periodGross: periodGross, otHrs: otHrs,
            otAmt: round2(otHrs * r * 1.5), regHrs: regHrs,
            ssAmt: ssAmt, medicareAmt: medicareAmt, fedAmt: fedAmt, nyAmt: nyAmt,
@@ -2460,9 +2460,7 @@ function planDayRowHTML(term, i, hrsVal){
   var hasT = !!(pair.s || pair.e);
   var open = !!planTimesExpanded[term + i];
   return '<span class="plan-day-name">' + PLAN_DAYS[i] + '</span>' +
-    '<button class="plan-step" type="button" data-plan-dec="' + i + '" aria-label="Fewer hours ' + PLAN_DAY_FULL[i] + '">−</button>' +
     '<span class="plan-hrs-wrap"><input class="plan-hrs" type="number" inputmode="decimal" min="0" max="12" step="0.01" value="' + fmtHrsInput(hrsVal) + '" data-plan-hrs="' + i + '" aria-label="' + PLAN_DAY_FULL[i] + ' hours — type a number"><span class="plan-hrs-unit">hrs</span></span>' +
-    '<button class="plan-step" type="button" data-plan-inc="' + i + '" aria-label="More hours ' + PLAN_DAY_FULL[i] + '">+</button>' +
     '<button class="plan-times-btn' + (hasT ? ' has' : '') + (open ? ' open' : '') + '" type="button" data-plan-times="' + i + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="Shift times for ' + PLAN_DAY_FULL[i] + '">' +
       (hasT ? '🕑 ' + fmtTimeShort(pair.s) + '–' + fmtTimeShort(pair.e) : '＋ times') + '</button>';
 }
@@ -2774,12 +2772,6 @@ function bindPlanHours(){
   bindSleep('sleepBed', function(v){ S.sleep.bed = v || ''; });
   bindSleep('sleepGoal', function(v){ S.sleep.goalHrs = v; });
   bindSleep('sleepWind', function(v){ S.sleep.windDownMin = v; });
-  function setDay(i, v){
-    var days = planTermDays();
-    days[i] = planClampHrs(v);
-    save();
-    renderPlanHours(false);
-  }
   /* v2.6.1: typed hours — blank counts as 0, anything unparseable is
      ignored (the field snaps back to the last good value on commit) */
   function setDayTyped(i, raw){
@@ -2840,9 +2832,7 @@ function bindPlanHours(){
       save(); renderPlanHours(true);
       return;
     }
-    var days = planTermDays();
-    if(t.dataset.planDec !== undefined) setDay(+t.dataset.planDec, num(days[+t.dataset.planDec]) - 0.5);
-    if(t.dataset.planInc !== undefined) setDay(+t.dataset.planInc, num(days[+t.dataset.planInc]) + 0.5);
+    /* v2.62.0: −/+ steppers removed — hours are typed in the field above. */
   });
   /* v2.6.0: school week-type templates */
   ['normal', 'meet', 'exam'].forEach(function(k){
@@ -2968,10 +2958,6 @@ function wlDraftWeek(){
   return wlMondayStr(new Date());
 }
 function wlDraftTotal(){ return planTotal(S.wlDraft.days); }
-function wlSetDay(i, v){
-  S.wlDraft.days[i] = planClampHrs(v);
-  save(); renderWorkLog(false);
-}
 function wlSetDayTyped(i, raw){
   var str = String(raw === undefined || raw === null ? '' : raw).trim();
   if(str === ''){ S.wlDraft.days[i] = 0; save(); renderWorkLog(false); return; }
@@ -3059,9 +3045,7 @@ function renderWorkLog(rebuildRows){
       row.className = 'plan-day' + (num(draft.days[i]) > 8 ? ' over' : '');
       row.innerHTML =
         '<span class="plan-day-name">' + name + '</span>' +
-        '<button class="plan-step" type="button" data-wl-dec="' + i + '" aria-label="Fewer hours ' + PLAN_DAY_FULL[i] + '">−</button>' +
         '<span class="plan-hrs-wrap"><input class="plan-hrs" type="number" inputmode="decimal" min="0" max="12" step="0.01" value="' + fmtHrsInput(draft.days[i]) + '" data-wl-hrs="' + i + '" aria-label="' + PLAN_DAY_FULL[i] + ' hours worked — type a number"><span class="plan-hrs-unit">hrs</span></span>' +
-        '<button class="plan-step" type="button" data-wl-inc="' + i + '" aria-label="More hours ' + PLAN_DAY_FULL[i] + '">+</button>' +
         '<button class="plan-times-btn' + (hasT ? ' has' : '') + (open ? ' open' : '') + '" type="button" data-wl-times="' + i + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-label="Shift times for ' + PLAN_DAY_FULL[i] + '">' +
           (hasT ? '🕑 ' + fmtTimeShort(pair.s) + '–' + fmtTimeShort(pair.e) : '＋ times') + '</button>';
       block.appendChild(row);
@@ -3212,8 +3196,7 @@ function bindWorkLog(){
       save(); renderWorkLog(true);
       return;
     }
-    if(t.dataset.wlDec !== undefined) wlSetDay(+t.dataset.wlDec, num(S.wlDraft.days[+t.dataset.wlDec]) - 0.5);
-    if(t.dataset.wlInc !== undefined) wlSetDay(+t.dataset.wlInc, num(S.wlDraft.days[+t.dataset.wlInc]) + 0.5);
+    /* v2.62.0: −/+ steppers removed — hours are typed in the field above. */
   });
   document.getElementById('wlSave').addEventListener('click', wlSaveWeek);
   document.getElementById('wlCopyPlan').addEventListener('click', wlCopyPlan);
@@ -4505,7 +4488,6 @@ function renderPaycheck(){
   var hoursInputEl = document.getElementById('hoursInput');
   var rateInputEl = document.getElementById('rateInput');
   var mealTotalEl = document.getElementById('mealTotalInput');
-  document.getElementById('hoursSlider').value = S.hours;
   if(document.activeElement !== hoursInputEl) hoursInputEl.value = S.hours;
   if(document.activeElement !== rateInputEl) rateInputEl.value = S.rate;
   document.getElementById('freqSelect').value = S.freq;
@@ -4881,83 +4863,253 @@ function undoStatement(){
 /* ---------- update system: banner once per version, manual What's New ---------- */
 var UPDATE_SEEN_PREFIX = 'budgetPlanner.update.seen.v';
 var CHANGELOG_FALLBACK = [
-  { version: '2.29.0', notes: ["NEW 📊 Spending insights on the My money tab: import a bank statement and see where your money really went — money in, money out, net and spent-per-day; spending by category (food, transport, fun, subscriptions, clothes, shopping, bills, cash, fees), sorted from the store names on your statement; your top 5 places; and every subscription or repeat monthly charge with what it costs you a year. Pick a month to compare, and with 3+ weeks of history one tap sets your Budget tab's planned spending from your real average (with Undo). All of it stays on this device.", "Statement imports now add up instead of replacing: import October, then November, and both stay (exact duplicates are skipped). Transfers between your own accounts are left out of spending.", "Fixed What's New: the last 30 updates were listed as \"vundefined\" because their version number was stored under a different name. Every update now shows its real version."] },
+  { version: '2.62.0', notes: [
+    "Bottom tab bar now fits all 9 tabs on a 390px phone — the last tab (Calc) used to lose ~10px off the right edge, and ~40px on 360px phones. Tab buttons are a touch narrower but stay 52px tall, so touch targets are unchanged.",
+    "Hours are typed everywhere now, no sliders or −/+ steppers: the Paycheck tab's hours slider is gone (type hours in the box), and the −/+ buttons on Possible Hours and Work Log day rows are gone (type hours in the field). Same math, same fields.",
+    "Section titles (📊 Your budget, 🧾 Paycheck, 🕐 Possible hours…) keep their emoji on iOS Safari — the leading emoji is now exempt from the gradient text fill, the same fix the header already had.",
+    "Monthly take-home is now rounded to the cent before it feeds the savings-goal projection, so sub-cent float drift can't reach the goal date. Goal and paycheck math otherwise unchanged.",
+    "README finally matches the app (it still said v1.2.0) and the offline What's New history is complete again. Texture pass: stronger card hairlines, a faint per-tab accent tint on card titles, a deeper donut halo with an inner ring shadow, and tabular numerals on result lines — same Sovereign gold-on-charcoal look, no new theme."
+  ] },
+  { version: '2.61.0', notes: ["The Next payday line used to show only the date — \"Tue, Dec 8 — in 2 days\" — with no dollar figure, so the check amount lived elsewhere on the Paycheck tab. It now says what lands on that payday (\"Expect ≈ $242.92 take-home\"), from the same paycheck math as the breakdown: one week for weekly pay, two weeks for biweekly, the month for monthly. Goal and paycheck math unchanged."] },
+  { version: '2.60.0', notes: ["A watched deal with no target price used to read \"Not yet — $X above your target\" against a target that was never set, and the row printed \"Target: $0.00\". A missing target now says so plainly, and each watched item has its own target-price box so one can be set after adding it. Also: a bank CSV amount written with a Unicode minus sign (−25.00) used to be skipped entirely; those rows now import. Goal and paycheck math unchanged."] },
+  { version: '2.59.0', notes: ["An impossible calendar date hiding in a bank CSV row — \"February 30\" or \"month 13\" — used to import as a real transaction, and a \"2026-13-01\" row sorted after every real 2026 date, so it hijacked the statement date and the reported latest balance. Dates are now checked against the real calendar (including leap years) on import, and a bill \"due February 30\" no longer rolls over to March 2 in the due-soon math. Bad rows are skipped; valid dates and the goal math are unchanged."] },
+  { version: '2.58.0', notes: ["An impossible shift time hiding in an old save or sync import — \"25:00\" or \"12:60\" — used to pay phantom hours (a \"16:00–12:60\" shift paid 21 hours) and print as a wrong 12-hour time (\"25:00\" showed as 1:00 PM). Times are now range-checked to real clock times (00:00–23:59) on load and in the math, so a bad time reads as no shift at all. Normal shifts, overnight shifts and the goal math are unchanged."] },
+  { version: '2.57.0', notes: ["A bad payday weekday hiding in an old save or sync import — a 9, -1, 2.5 or \"2\" — used to freeze the whole page on load: the next-payday countdown looped forever looking for a weekday that does not exist. Weekdays are now clamped to 0..6 (Tuesday when unusable), so the countdown always lands. Normal math unchanged."] },
+  { version: '2.56.0', notes: ["A negative number hiding in an old saved week — a Work Log total, gross or net below $0, or a negative side-income or starting-money figure — no longer drags the Work Log history totals or the My Money money-on-hand below zero: stored values are cleaned to $0 on load, and the Work Log’s saved pay breakdowns are capped at $0 too. Normal math unchanged."] },
+  { version: '2.55.0', notes: ["Typing negative hours no longer stores them: hours are now capped at 0, so the paycheck line can’t read “-5 hrs” while paid hours read 0, and the extra-hours advice no longer counts negative hours as straight-time headroom. Old saves with negative hours are cleaned up on load. Normal math unchanged."] },
+  { version: '2.54.0', notes: ["Typing a negative savings balance in My Money no longer shows the goal card further from the goal with a negative progress % — savings is now capped at $0 there, in the goal card itself, and on statement import, matching the Goal tab. A negative checking balance is still allowed: a real overdraft is negative. Normal math unchanged."] },
+  { version: '2.53.0', notes: ["A negative meal break on a shift no longer adds paid hours, and a negative saved balance no longer pushes the savings-goal date out: both are now capped at $0 — an 8-hour shift with a \"-30 min\" meal used to pay 8.5 hours, and \"-$500\" saved read as $500 further from the goal. The extra-hours what-if also never shows lost money for extra work. Normal math unchanged."] },
+  { version: '2.52.0', notes: ["A negative bill or budget category typed in no longer shrinks what you owe: both are now capped at $0 — a \"-$50\" bill used to cut your bills total and inflate what looked left to spend (and the savings-goal date with it). The same clamp now guards the due-soon totals, and a negative price on the Deal Watchlist no longer reads as a deal."] },
+  { version: '2.51.0', notes: ["A deduction typo no longer inflates or wrecks your paycheck: deduction percentages are now capped at 0–100% and flat deductions at $0 or more — a \"-10%\" federal line used to add phantom money to your take-home, and a 150% line drove net negative. The Paycheck tab now says when a deduction was capped, same as hours/rate since v2.50.0."] },
+  { version: '2.50.0', notes: ["A negative hours or rate typed in no longer shows a negative paycheck: both are now capped at $0 — with a note in the Paycheck tab saying a value was capped — instead of a negative gross flowing through the breakdown, the Plan tab, and the what-if raise preview."] },
+  { version: '2.49.0', notes: ["The Unit Price calculator no longer crowns a typo: a negative price or size typed in is now capped at $0 — with a note saying a value was capped — instead of showing a negative “per unit” price that then “won” the cheaper-per-unit verdict."] },
+  { version: '2.48.0', notes: ["The Discount Calculator no longer pays you for a typo: a discount or cashback typed over 100% is now capped at 100%, and a negative price at $0 — with a note saying a value was capped, instead of showing a negative “you pay” amount."] },
+  { version: '2.47.0', notes: ["When the savings goal’s target date needs more than your current pace, the goal card now also shows about how many extra hours a week would close the gap — at your rate, with overtime past 40 hours counted at time-and-a-half. Also fixed the pay-stub import: a stub with a flat deduction line left blank no longer turns that line into a bad number."] },
+  { version: '2.46.0', notes: ["The savings goal can now have a target date: pick a month under “Want it by a date?” and it tells you how much to save each month (and week) to hit the goal by then, and whether your current pace already covers it. A date in the past says so instead of inventing a pace."] },
+  { version: '2.45.0', notes: ["Zero-length shifts and classes now warn you instead of failing silently: a shift typed 9:00 AM – 9:00 AM shows a warning on the shift row and in the Paycheck tab’s detections box, and a class typed that way is flagged in the week view and both exports. It still pays 0 hrs (fixed in 2.44.0) — now you’ll see the typo. A zero-length entry also no longer flags as overlapping a real class or shift that contains it."] },
+  { version: '2.44.0', notes: ["Fixed a shift or class typed with the same start and end time counting as a full 24-hour day: a shift entered as 9:00 AM – 9:00 AM used to pay 23.5 hours and inflate the paycheck estimate, and a class entered that way used to block the whole day in Suggest and flag overlaps with everything. Equal start and end times now count as zero — a shift that ends before it starts still counts as overnight, as before."] },
+  { version: '2.43.0', notes: ["Fixed the balance from an imported bank statement when every transaction shares one date: a single-day download used to report the day's oldest balance instead of the latest one (a newest-first file ending at $900 reported $920), and that wrong number then overwrote your saved balance. The importer now works out the file's order from the running-balance math when the dates can't tell it — multi-day files are unchanged. Also fixed the Plan tab's goal line, which used to say you were \"$0.00/month short\" when there was simply nothing left to save."] },
+  { version: '2.42.0', notes: ["Fixed Spending insights missing purchases paid through a payment app: a subscription paid with PayPal (\"PAYPAL *NETFLIX\") used to count as a transfer between your own accounts, so it vanished from your spending total and from the subscriptions list — it now shows as Netflix, with its yearly cost. Purchases through Square, Toast, Clover, DoorDash and PayPal (\"SQ *STARBUCKS\", \"TST*CHIPOTLE\") also used to invent fake stores (\"Sq\", \"Tst\") and split one real store across two entries in Top places — the real store name is used now. Plain transfers (Transfer to savings, Venmo to a person, PayPal transfer to bank) are still left out of spending, and reference codes like AMZN Mktp US*2H3K4 are still cleaned up the same way."] },
+  { version: '2.41.0', notes: ["Fixed Utah's 2026 taxpayer tax credit phase-out: it now starts from the Tax Commission's published 2026 base of $18,696 for a single filer (Utah Legislature, Revenue and Taxation Interim Committee, 2026 Tax Credit Review, Sep 16, 2026 — Utah Code § 59-10-1018; the final 2026 TC-40 instructions are not published yet) instead of the retained 2025 base of $18,213. The credit is $966 minus 1.3% of Utah taxable income above that base, so the fix is worth at most $6.28/year and only for Utah filers with taxable income between $18,213 and about $93,000. Everyone else's estimate is unchanged, and with a pay stub saved, nothing changes."] },
+  { version: '2.40.0', notes: ["The estimate now models the FICA caps it used to skip — Social Security stops at the 2026 wage base of $184,500 (SSA, max $11,439/year at 6.2%), and Medicare adds the 0.9% Additional Medicare Tax on wages over $200,000 for a single filer (IRS Topic 560 / Form 8959, a fixed threshold that never adjusts for inflation). At $4,000/week the estimate was overstating Social Security by $1,457/year and understating Medicare by $72/year; at $5,000/week it was overstating Social Security by $4,681/year and understating Medicare by $540/year. The Paycheck tab names the cap in its estimate note when it applies. At ordinary wages nothing changes — a $500/week paycheck still estimates $1,612/year Social Security and $377/year Medicare. With a pay stub saved, nothing changes: your stub numbers are still the real ones."] },
+  { version: '2.39.0', notes: ["New York's estimate now includes the tax-benefit recapture for higher earners — above $107,650 of NY AGI the state takes back the benefit of its lower brackets, phasing in over $50,000 bands until the tax is a flat 5.90% (then 6.85%, 9.65%, and 10.3% at higher incomes). At $2,500/week the NY estimate rises from $6,630/year to $6,884/year; at $3,000/week from $8,164/year to $8,713/year. At ordinary wages nothing changes — a $500/week paycheck still estimates $807/year. With a pay stub saved, nothing changes: your stub numbers are still the real ones."] },
+  { version: '2.38.0', notes: ["Fixed the 2026 state-tax estimates for higher earners in three states — the table used to give every filer the full deduction or credit, even where the law phases it out. South Carolina's new $15,000 SCIAD now shrinks once federal AGI passes $40,000 (gone at $95,000): at $1,000/week the SC estimate rises from $962/year to $1,132/year. Utah's $966 taxpayer credit now phases out 1.3¢ per dollar above $18,213 of Utah taxable income: at $1,000/week the UT estimate rises from $1,348/year to $1,787/year. Arkansas now uses its separate upper table above $94,700 of taxable income (2% to $4,700, 3.7% above, with the $94,701–$97,600 bracket adjustment smoothing the step): at $2,000/week the AR estimate rises from $3,360/year to $3,648/year. At ordinary wages nothing changes — a $500/week SC paycheck still estimates $219/year and New York is untouched. With a pay stub saved, nothing changes: your stub numbers are still the real ones."] },
+  { version: '2.37.0', notes: ["If your last payday date falls on a different weekday than your picked payday weekday (every-2-weeks pay), the Auto-detections box now flags it — before, the countdown silently followed the date and the next payday could land on the wrong weekday with no warning. Monthly paydays are a calendar date, not a weekday, so they are never flagged."] },
+  { version: '2.36.0', notes: [
+    "Fixed the 2026 tax estimates for four states that cut rates after the January table was built (all retroactive to Jan 1, 2026): South Carolina rewrote its whole system — now 1.99% up to $30,000 and 5.21% above, with a new $15,000 state deduction instead of the old 0%/3%/6% brackets; Arkansas's top rate fell 3.9% to 3.7%; Georgia's flat rate fell 5.19% to 4.99%; Utah's flat rate fell 4.5% to 4.45%. At a $500/week wage the South Carolina estimate drops from $420/year to $219/year — the old number was overstating it by about $3.87/week. With a pay stub saved, nothing changes: your stub numbers are still the real ones.",
+    "Also fixed in Spending insights: “STOP AND SHOP” and “STOP & SHOP” now count as one place in Top places (before, the AND spelling showed up as a stub entry called “Stop”)."
+  ] },
+  { version: '2.35.0', notes: ["Fixed Spending insights grouping again: a store whose name sometimes has an apostrophe and sometimes doesn't (McDonald's vs MCDONALDS, O'Reilly vs OREILLY, Trader Joe's vs TRADER JOES) was still split into two places in Top places, with the apostrophe version showing a stub name like “McDonald” or “Reilly”. Both spellings now count as one store. Same fix for WAL-MART vs WALMART and 7-Eleven vs SEVEN ELEVEN — each of those now counts as one place too."] },
+  { version: '2.34.0', notes: [
+    "Tax estimates now use the 2026 brackets: federal standard deduction $16,100 (was $15,000) with the 2026 IRS brackets, and every state's 2026 standard deduction and brackets (Tax Foundation, as of Jan 1, 2026). New York's five lowest rates fell 0.1 point for 2026, and Georgia, Indiana, Kentucky, Mississippi, North Carolina, Idaho, Montana, Nebraska and Oklahoma all cut rates or restructured brackets. If you only use the estimate (no pay stub saved), your take-home estimate moves a little — a $352/week NY paycheck now estimates $4.24/week federal (was $6.35) and $7.90/week NY state (was $8.10). With a pay stub saved, nothing changes: your stub numbers are still the real ones.",
+    "Fixed Iowa's estimate: Iowa starts from federal taxable income, so it now gets the $16,100 federal standard deduction like the other states that do — before, Iowa was taxed on the full gross, overstating its tax by about $11/week at a $500/week wage."
+  ] },
+  { version: '2.33.0', notes: ["Fixed statement import balances: a bank file listed newest-first used to report the oldest row's running balance as your current balance (and that wrong number then overwrote your saved balance on import). The import now takes the running balance from the latest transaction, whichever order the file lists rows in."] },
+  { version: '2.32.0', notes: ["Fixed Spending insights grouping: merchants with an apostrophe in the name (Trader Joe's, Dunkin' Donuts, McDonald's) were split under a stub name — Trader Joe's showed up as just \"Trader\" — so Top places and repeat-charge detection could split one store into two. Names are now cleaned up before grouping, so each store counts as one place."] },
+  { version: '2.31.0', notes: [
+    "NEW 📊 Spending insights on the My money tab: import a bank statement and see where your money really went — money in, money out, net and spent-per-day; spending by category (food, transport, fun, subscriptions, clothes, shopping, bills, cash, fees), sorted from the store names on your statement; your top 5 places; and every subscription or repeat monthly charge with what it costs you a year. Pick a month to compare, and with 3+ weeks of history one tap sets your Budget tab's planned spending from your real average (with Undo). All of it stays on this device.",
+    "Statement imports now add up instead of replacing: import October, then November, and both stay (exact duplicates are skipped). Transfers between your own accounts are left out of spending.",
+    "Fixed What's New: the last 30 updates were listed as \"vundefined\" because their version number was stored under a different name. Every update now shows its real version.",
+    "The Paycheck tab's 'try a new rate' what-if now uses the same tax math as the paycheck above it: with no pay stub saved it runs the 2025 estimate brackets instead of silently dropping the estimated state and federal tax. Before, the what-if read higher than the paycheck at your own current rate (a 20-hour week at $18/hr in NY read $332.46 when the paycheck shows $316.85), and a raise to $21/hr looked like +$55.41/week instead of the true +$46.40 — about $39/month overstated. With a pay stub saved, nothing changes: the what-if already used your stub percentages.",
+    "The Plan tab's 'Per paycheck' figure now uses your real pay schedule: it used to repeat the weekly take-home for everyone, so a biweekly paycheck read as one week's net ($211.15 on a 16.75-hour week at $16/hr with a $35 flat fee) when the actual check is $457.32 — two weeks of gross with the flat fee charged once per check, not twice. Weekly pay is unchanged, and the label now names the schedule (weekly / every 2 weeks / monthly) so a check never reads as a week."
+  ] },
+  { version: '2.29.0', notes: [
+    "NEW 📊 Spending insights on the My money tab: import a bank statement and see where your money really went — money in, money out, net and spent-per-day; spending by category (food, transport, fun, subscriptions, clothes, shopping, bills, cash, fees), sorted from the store names on your statement; your top 5 places; and every subscription or repeat monthly charge with what it costs you a year. Pick a month to compare, and with 3+ weeks of history one tap sets your Budget tab's planned spending from your real average (with Undo). All of it stays on this device.",
+    "Statement imports now add up instead of replacing: import October, then November, and both stay (exact duplicates are skipped). Transfers between your own accounts are left out of spending.",
+    "Fixed What's New: the last 30 updates were listed as \"vundefined\" because their version number was stored under a different name. Every update now shows its real version."
+  ] },
+  { version: '2.28.0', notes: ["Extra-hours advice now respects overtime: hours past 40/week pay 1.5×, so the Paycheck tab's what-if and the savings-goal 'add hours' line no longer price overtime hours at straight time — a week already at 38 hours adding 5 used to show +$60.00/week take-home instead of $78.00, and a $200/month shortfall was answered with 3.85 hrs/week instead of 3.23. Weeks under 40 hours are unchanged, and the flat-fee fix from v2.27.0 still applies."] },
+  { version: '2.27.0', notes: ["Extra-hours advice now uses the take-home rate on one more hour, not the paycheck's average rate: a flat per-check fee (like the membership fee) doesn't grow when you add hours, so it no longer drags the advice down — a 16.75-hour week at $16/hr with $35/check in flat fees used to show +5 hrs as $48.63/week instead of $59.08, and a $100/month shortfall as 2.37 extra hrs/week instead of 1.95. The Paycheck tab's what-if and both goal tabs' 'add hours' lines use the same corrected rate. Averages for the week you already worked are unchanged."] },
+  { version: '2.26.0', notes: ["Whole-break take-home now counts flat per-check fees once per paycheck, not once a week: a biweekly 2-week break used to charge the fee twice, so it showed too low, and a week with no hours in the break used to subtract a whole fee. The per-week rows are unchanged (overtime is weekly), and a note under the total explains the gap when one applies. Weekly pay and breaks with no flat fees are unchanged."] },
+  { version: '2.25.0', notes: ["The Plan tab's monthly take-home now counts flat per-check fees at your real pay schedule: a biweekly check carries one fee for two weeks, a monthly check one fee a month. Before, the planner counted the fee every week, so biweekly pay showed too low versus the Paycheck tab — and the Plan goal date came out later than the Budget tab's for the same week. Weekly pay and weeks with no flat fees are unchanged."] },
+  { version: '2.24.0', notes: ["The savings-goal date now counts only the money actually free for saving: your monthly leftover minus the extra loan payment you set on the Loans tab. Before, the same dollars were promised twice — the goal date assumed the whole leftover was being saved even when part of it was already going to a loan, so the date came out too soon. The Plan tab's goal line uses the same number, so both tabs agree."] },
+  { version: '2.23.0', notes: ["Paycheck auto-detections now check your rate against New York’s 2026 minimum wage ($16.00/hr for most of the state; $17.00 in NYC, Long Island and Westchester) when New York is your picked state — a rate between the old federal $7.25 floor and the NY floor used to pass silently. Other states keep the federal floor check."] },
+  { version: '2.22.0', notes: [
+    "New Loans tab: add each loan (balance, yearly rate, minimum payment) and see its payoff date and total interest — plus a payoff plan where extra money each month goes to your highest-rate loan first, showing the new payoff date and exactly how much interest you save vs minimums only. A 'use half/all my leftover' button fills the extra from your Budget tab's monthly leftover, so 'what can I put in' comes from your real budget.",
+    "Also includes the v2.21.0 paycheck fixes: flat per-check fees no longer multiply on every-2-weeks/monthly pay, and the monthly next-payday countdown no longer skips payday-today."
+  ] },
+  { version: '2.21.0', notes: [
+    "Fixed the paycheck math for every-2-weeks and monthly pay: flat fees like the membership fee and stock lines are a fixed amount per check, so a biweekly check now shows one fee instead of two — take-home was understated by the extra fees. Weekly pay is unchanged.",
+    "Fixed the monthly next-payday countdown: when today is payday it now says 0 days instead of jumping to next month, matching how weekly and every-2-weeks already worked."
+  ] },
+  { version: '2.20.1', notes: ["Work shifts now say their hours: whenever a shift has start/end times, the week view and the 'Your week' export show it like the other lines — 'Work · 4:30 PM – 8:00 PM · 3.5 hrs' — instead of 'hrs planned (no times set)'. Shifts without times keep the old fallback (times are never invented)."] },
+  { version: '2.20.0', notes: [
+    "Suggested work is now editable: in the ✨ Suggest preview, type any day's start/end times, remove a shift, or add one to a day off — totals, pay and overlap checks update live as you type, and Apply writes your edits, not the original suggestion.",
+    "Weekend rule: a suggestion never leaves Saturday AND Sunday both off — Walmart only allows one weekend day off. When Saturday can take work, the suggestion moves a 2-hour block there; when it can't (meet day, busy day, or no free stretch), the preview warns instead of staying silent.",
+    "The same weekend warning now shows on your week view and week exports whenever your applied plan has work planned but both weekend days empty."
+  ] },
+  { version: '2.19.0', notes: [
+    "Removed the Stocks tab: paper-trading stocks isn't budgeting, and this app shouldn't look like investing advice. Your pay-stub stock lines (company stock contribution, stock purchase) are untouched — those are real paycheck math.",
+    "Trimmed the Discounts tab: the deal-search links, cashback-service explainers, and cashback estimator are gone, along with a Refresh button that never actually refreshed anything. What stays: your deal watchlist, the student-discount directory, and the discount calculator (now in Calculators).",
+    "Trimmed the Calculators tab: split-a-bill and tip math are gone — restaurant math isn't budgeting. Unit-price comparison stays.",
+    "New on the Budget tab: a due-soon line under Bills due — anything unpaid and overdue, plus what's due in the next 7 days, so a due date can't sneak up on you."
+  ] },
+  { version: '2.18.0', notes: [
+    "Fixed month-end dates: your savings-goal date and a monthly payday no longer skip a month when they fall on the 29th–31st — a goal checked on Oct 31 used to show December instead of November, and a payday on the 31st skipped February entirely. Dates now land on the last day of the short month instead.",
+    "Paycheck math re-verified: overtime at 1.5× over 40 hrs, weekly/biweekly/monthly take-home, and the NY 2025 estimate brackets all check out."
+  ] },
+  { version: '2.17.0', notes: [
+    "Big polish update: switching tabs, opening What's New, expanding sections (like Your week) and adding donut slices now animate smoothly — and every animation turns off if your phone is set to reduce motion. Buttons also respond without the old double-tap delay.",
+    "New on the Budget tab: a per-day pace line under 'You'll have left' — what's left spread over the days left in the month, or what to trim per day to get back on track.",
+    "Fixed: tapping a donut slice could show a category's old numbers after you edited it — slice details now always show the slice as it is right now, and new slices sweep in.",
+    "Fixed: a sync code made by an older version could break the app on the other device — imports now get the same full setup as a first load, so nothing is missing.",
+    "Fixed: weeks logged before pay breakdowns existed could show one take-home in the list and a different one inside their breakdown — they always match now. And zeroing a day's hours in the planner now removes its shift from Your week and the week export, even if that day still had old times set."
+  ] },
+  { version: '2.16.0', notes: [
+    "The athlete warning now checks YOUR sleep: set your wake-up and lights-out times in the new 😴 Sleep schedule (Hours tab) and the app judges a work plan by your real sleep — exact hours per night and your latest safe work end — instead of calling every 20+ hour week too heavy.",
+    "If a shift ends too late for your wind-down, the warning names the day and the exact minutes it costs your sleep. Leave the sleep times blank and the old hours-based caution stays."
+  ] },
+  { version: '2.15.0', notes: ["You can now download your week: in the “Your week” view, tap 📸 Image to save or share a picture of your whole week — classes, practices, workouts + work, with totals and what it pays — or 📄 Text file for a plain-text copy you can paste anywhere."] },
+  { version: '2.14.0', notes: [
+    "Planning now runs off your class schedule end to end: the ✨ Suggest preview shows the full real pay for the plan — gross, every tax and deduction taken, your take-home, and about per month — using the same pay-stub math as your paycheck.",
+    "You can type your own target hours (like 22) next to the 12/16/20 chips, and a new “✨ Plan from my schedule” button in the planner jumps you straight to the suggestions.",
+    "Free days start at a friendlier time: a day with nothing scheduled — like Saturday — now starts its suggested shift at 10:00 AM instead of 7:00 AM."
+  ] },
+  { version: '2.13.0', notes: [
+    "Whole-app cleanup: everything tidied into comfortable, clearly-labeled cards so each thing is where you'd expect to find it — schedule, suggested hours, planner, break calendar and work log now sit in one clean order in the Hours tab, and the Budget summary leads its tab.",
+    "Roomier buttons and spacing everywhere: every tap target is a comfortable size, money figures line up neatly, and long names wrap instead of squeezing the layout on your phone.",
+    "Nothing about your numbers or how anything calculates has changed — same pay-stub math, same saved data, just a tidier app."
+  ] },
+  { version: '2.12.0', notes: [
+    "NEW 💵 Work Log pay breakdowns: open any logged week and tap \"💵 Pay breakdown\" to see that week's full pay picture — gross pay, every tax and deduction taken (federal, NY, Social Security, Medicare, 401K and the rest from your pay stub setup), total taken, and your exact take-home.",
+    "Weeks over 40 hours call out the overtime right in the breakdown — how many OT hours at 1.5× and how much extra gross they added.",
+    "NEW 📊 \"Your records\" now totals it all up: total gross logged and total taken (taxes + deductions) across every week you've logged, next to your hours and take-home totals. All of it is calculated with the same pay-stub math as the Paycheck tab, straight from the hours in your Work Log."
+  ] },
+  { version: '2.11.0', notes: [
+    "NEW 🗓️ Schedule tabs: the schedule card is now tabs — Classes / Practices / Workouts. Tap a tab, pick the days and start/end times, tap Add, then “add another” to keep going with more of the same — two classes in a row, then switch to Practices and put your practice times in.",
+    "NEW 💪 Workouts tab: solo training days get their own tab and their own times. They count toward busy days, ✨ Suggest my work hours routes around them, and the week view flags work that overlaps them — exactly like classes and practices.",
+    "The saved list now shows only the tab you're on, sorted by name, and tapping any entry in your week view jumps straight to editing it on its own tab. Everything you already saved carries over untouched."
+  ] },
+  { version: '2.10.0', notes: [
+    "NEW 🚫 Busy-day guard: if a day's classes + practice add up to 5+ hrs, ✨ Suggest my work hours now says \"no work\" for that day and puts the hours on your other days instead.",
+    "You can change the cutoff to 4h or 6h in the Suggest section — look for \"Busy day = no work at\". Days at or over the cutoff show why right in the preview: \"🚫 no work — busy day (5 hrs 30 min of class + practice)\".",
+    "The preview now says why every off day is off — \"off — rest day\" on Sundays, \"off — meet day\" on meet days. The guard only affects Suggest: your manual planner stays fully yours."
+  ] },
+  { version: '2.9.0', notes: [
+    "Practices count too: the Class Schedule form now has a Class / Practice toggle — add your practices with their start and end times (e.g. Track Practice, Mon/Wed/Fri 3:30–5:30 PM) and they appear in your week with a 🏃 marker, right alongside your classes.",
+    "✨ Suggest my work hours now routes around your practices exactly like your classes — same 30 minutes of breathing room before and after — and the week view's ⚠️ overlap warnings check your planned work shifts against practices too.",
+    "The schedule summary splits your load by kind — Classes: X / week · Practice: Y / week · Work planned — and adding a practice tags those days as Practice days in the planner, same as classes always have.",
+    "Classes you already saved carry over untouched — anything without a kind is treated as a class, exactly as before."
+  ] },
+  { version: '2.8.0', notes: [
+    "NEW ✨ Suggest my work hours in the Class Schedule: pick a weekly target — Light 12h, Typical 16h, or Max 20h — and the app fits work shifts around your classes for you.",
+    "Every shift keeps 30 minutes of breathing room before and after each class, Sundays and meet days stay off, and shifts run 2–6 hours between 7:00 AM and 10:00 PM.",
+    "You preview the whole suggested week first — if your classes only leave room for less than the target, it tells you. Nothing changes until you tap Apply, which drops the week into your school planner with real start/end times you can still edit day by day."
+  ] },
+  { version: '2.7.0', notes: [
+    "Exact times fixed: durations are now figured to the minute — a class or shift from 8:00 to 8:50 AM shows 50 min (0.83 hrs) instead of rounding down to 0.75 hrs. Hours you type keep their exact value too (0–12, to the minute).",
+    "NEW Class Schedule in the Hours tab: add as many classes as you have — a name, the days it meets, and its start and end times — and edit or delete any of them whenever your schedule changes.",
+    "Week view: your classes and your planned school-week work shifts side by side for the whole week, with ⚠️ overlap warnings whenever a work shift runs into a class, plus your total class time and planned work hours per week.",
+    "Adding a class also tags those days as Class days in the planner above, so your plan and your schedule stay in sync."
+  ] },
+  { version: '2.6.1', notes: [
+    "Type your hours in the Possible Hours planner — the sliders are gone. Every day in the school-week and break-week planners (and the selected day in the Break Calendar) is now a field: tap it and type, 0–12 hrs in quarter-hour steps.",
+    "Optional shift times per day: tap '+ times', set a start and an end, and the hours fill in from the shift length using the exact Paycheck-tab rule — 30 min unpaid meal on shifts over 6 hrs, paid breaks never subtracted. Type hours manually any time to override.",
+    "NEW Work Log in the Hours tab: log the hours you actually worked each week (type them day by day, set shift times, or copy your school plan in as worked) and look back at your records — most hours in a week with its date, average hours per week, total hours and total take-home logged, with per-day detail for every saved week.",
+    "Break countdown: the Break Calendar now shows a countdown chip for the break you're viewing — 'Starts in N days', 'Happening now — ends in N days', or 'Ended …' — and every saved break carries its own countdown tag ('starts in 23 days', '12 days left', 'done')."
+  ] },
+  { version: '2.6.0', notes: [
+    "NEW Break Calendar in the Possible Hours tab: choose when your school break starts and when you return, and every day in between becomes a tappable calendar cell. Days start filled from your break-week pattern (Sundays off); tap to switch a day on or off and fine-tune its hours with steppers.",
+    "Whole-break pay estimate: total work days, total hours, gross and take-home for the entire break — figured week by week through the same pay-stub math as the Paycheck tab, with a per-week breakdown when a break spans multiple weeks.",
+    "Save multiple breaks by name (Winter Break, Spring Break…) and load or delete them anytime — everything stays on your device.",
+    "School weeks improved: one-tap Normal Week / Meet Week / Exam Week templates (Meet Week lightens Friday for travel and zeroes Saturday), Class / Practice / Meet tags on each day that persist with the plan, and a one-line load summary — Work Xh · Practice days: N · Meet: day."
+  ] },
+  { version: '2.5.0', notes: [
+    "NEW Possible Hours tab: a what-if week planner for students whose hours change with classes and track. Set the hours you could work each day (Mon–Sun) and see the week's gross and take-home using the exact same pay-stub math as the Paycheck tab.",
+    "School weeks and break weeks each keep their own saved plan — flip the toggle and both are remembered on your device.",
+    "One-tap scenarios — Light 12h, Typical 16h, Max 20h, Break week 28h — plus a compare strip showing weekly/monthly take-home and how fast each pace reaches your savings goal.",
+    "Athlete guardrails: school weeks over ~20 hrs get a gentle warning about sleep and recovery, and any single day over 8 hrs is flagged."
+  ] },
+  { version: '2.4.4', notes: ["Donut center label reworked: \"REMAINING\" (small, muted gold) above the amount, \"this month\" below — cleaner than the old wording."] },
+  { version: '2.4.3', notes: [
+    "Donut center amount now auto-shrinks so large amounts fit inside the hole instead of overlapping the ring.",
+    "More breathing room above the donut label.",
+    "Tightened a couple of Budget tab wordings."
+  ] },
+  { version: '2.4.2', notes: [
+    "Fixed white bar behind the status bar on mobile.",
+    "Header title is now solid champagne — crisper, no washed-out gradient."
+  ] },
+  { version: '2.4.1', notes: ["Earn tab: every option now links to its real signup site — tap a name to open it."] },
+  { version: '2.4.0', notes: ["Sovereign visual rework: noir-lux banking theme — champagne gold (#d4af6a) on warm charcoal/near-black, hairline gold dividers, serif display numerals for the donut and all money figures, subtle film grain + vignette. True fullscreen on mobile: dynamic viewport (100dvh), edge-to-edge backgrounds, notch/safe-area padding on header, banners, and tab bar. Manifest display → fullscreen (falls back to standalone). CSS-only — all 8 tabs, paycheck math, Earn tab, Stocks, Discounts, and sync codes untouched."] },
+  { version: '2.3.0', notes: ["NEW Earn tab: 29 dorm-friendly ways to make money in 6 groups (user testing sites, microtasks, freelance, selling, campus, gaming/PC) — each with a toggle and realistic monthly range, a live combined $/mo total bar, and one button that adds the midpoint as a separate side-income line (never touches paycheck math). Honest framing: $200–600/mo is a boost, not a paycheck replacement; second retail job, plasma, crypto/MLM/survey farms excluded."] },
+  { version: '2.2.0', notes: [
+    "Duotone visual rework: mint + amber accents on a deeper layered dark background — stronger hierarchy on every tab, richer cards, and tighter spacing.",
+    "Donut glow-up: soft halo behind the donut, slow rotating sheen (respects reduced-motion), larger on desktop.",
+    "Goal progress bar now fades mint to amber; result boxes get an accent rail; hints read as info strips.",
+    "Desktop sidebar active item gets an amber accent rail; bottom tab bar on phones is a tighter 7-item fit with a glowing active pill.",
+    "Full-width primary buttons and 46px+ inputs on phones; empty transaction lists show a friendly empty state. Everything works exactly as before."
+  ] },
   { version: '2.1.0', notes: [
-    'Full visual rework: a premium dark fintech look \u2014 deeper layered backgrounds, a refined mint accent system, gradient cards and buttons, a glassy bottom tab bar on phones, polished inputs with glowing focus rings, and a richer header. Every feature works exactly as before.',
-    'New micro-details: gradient card titles with accent underlines, bolder money figures, smoother press feedback, and clearer focus states for keyboard users. All animations still respect your reduced-motion setting.'
+    "Full visual rework: a premium dark fintech look — deeper layered backgrounds, a refined mint accent system, gradient cards and buttons, a glassy bottom tab bar on phones, polished inputs with glowing focus rings, and a richer header. Every feature works exactly as before.",
+    "New micro-details: gradient card titles with accent underlines, bolder money figures, smoother press feedback, and clearer focus states for keyboard users. All animations still respect your reduced-motion setting."
   ] },
-  { version: '2.0.5', notes: [
-    'Fixed: the Install button could stay visible inside the installed app — the stylesheet was overriding the hide signal. The install prompt now reliably hides when installed and shows only on the web.'
+  { version: '2.0.8', notes: ["Home-screen logo now embedded directly in the app (same trick as StudyLens) — shows reliably when adding to Home Screen."] },
+  { version: '2.0.7', notes: ["New home-screen logo: the app icon now shows properly on iPhone (was an SVG iOS ignores). Delete and re-add the home screen icon to see it."] },
+  { version: '2.0.6', notes: [
+    "Fixed: the donut center now shows the full amount with cents (e.g. $2,259.17) instead of rounding to whole dollars.",
+    "Mobile fit pass at 390px: all small buttons (chips, mini, delete) now reach the 44px tap target, the bottom tab bar is taller with more readable labels, checkboxes are bigger, the donut value shrinks for very long amounts so it never clips the circle, and long video/deal links wrap instead of pushing cards wider. PC layouts unchanged."
   ] },
-  { version: '2.0.4', notes: [
-    'Hot-fix: the app\u2019s offline cache now always pulls fresh files from the network when a new version installs — the old installer could pack stale files into the new cache, which is how an update could leave you on the old build.'
-  ] },
-  { version: '2.0.3', notes: [
-    'Fixed updates getting stuck: tapping Update now waits for the new version to actually install before reloading, and the update notice stays until the new version is confirmed running — no more "latest version" while showing the old number. The footer version number is now written by the app itself, so it can never go stale.'
-  ] },
+  { version: '2.0.5', notes: ["Fixed: the Install button could stay visible inside the installed app — the stylesheet was overriding the hide signal. The install prompt now reliably hides when installed and shows only on the web."] },
+  { version: '2.0.4', notes: ["Hot-fix: the app's offline cache now always pulls fresh files from the network when a new version installs — the old installer could pack stale files into the new cache, which is how an update could leave you on the old build."] },
+  { version: '2.0.3', notes: ["Fixed updates getting stuck: tapping Update now waits for the new version to actually install before reloading, and the update notice stays until the new version is confirmed running — no more 'latest version' while showing the old number. The footer version number is now written by the app itself, so it can never go stale."] },
   { version: '2.0.2', notes: [
-    'Install prompt now hides completely when the app is installed — it only shows on the web.',
-    'Paycheck auto-detections: overtime is now automatic — hours over 40/week are paid at 1.5x and the breakdown says so. A new Auto-detections card shows your next payday (pick your payday weekday; add your last payday date for every-2-weeks pay) and flags odd inputs, like hours over 80/week, a rate below federal minimum wage, or deductions higher than your gross.'
+    "Install prompt now hides completely when the app is installed — it only shows on the web.",
+    "Paycheck auto-detections: overtime is now automatic — hours over 40/week are paid at 1.5x and the breakdown says so. A new Auto-detections card shows your next payday (pick your payday weekday; add your last payday date for every-2-weeks pay) and flags odd inputs, like hours over 80/week, a rate below federal minimum wage, or deductions higher than your gross."
   ] },
-  { version: '2.0.1', notes: [
-    'Fixed the donut on mobile: it now shows a subtle ring with a helpful hint when there is nothing to chart yet, instead of a blank hole. The "left" slice is a brighter green that actually shows up on the dark theme, and the donut centers itself on phone screens.'
-  ] },
+  { version: '2.0.1', notes: ["Donut fix (mobile): shows a subtle ring + helpful hint when there is nothing to chart yet instead of a blank hole; the 'left' slice is now a brighter green visible on the dark theme; the donut centers itself on phone screens."] },
   { version: '2.0.0', notes: [
-    'Rebuilt for v2.0: where-you-work picker (Walmart, Target, Amazon, McDonald\u2019s, or custom) sets your rate with one tap \u2014 the rate stays editable, presets are starting points.',
-    'New Stocks tab (educational): watchlist with prices you type in, price-history charts with highs and lows, an allocation calculator, and beginner investing videos. Paper-trading only \u2014 nothing moves real money, and this is not financial advice.',
-    'Device sync code: generate a one-time code on your phone, paste it on your PC (or the other way), and everything moves over. No server, no account.',
-    'Deal Watchlist upgrade: store presets (Best Buy, Walmart, Amazon, Target, Newegg), per-item price history with a mini chart, and a target-hit alert.',
-    'Donut chart: tap any slice to see its category, amount, and share; the center number pops up or down as it changes.',
-    'Fixed empty states: the goal celebration only fires on a real goal you reached, and with no income entered the budget says so plainly instead of showing a $0 math chain.',
-    'New layout: phones get the single-column stacked cards with the bottom tab bar; PCs get a multi-column dashboard.'
+    "Where-you-work picker (Paycheck tab): Walmart Digital Personal Shopper, Target, Amazon warehouse, McDonald's, or Custom — one tap sets your rate. Presets are starting points; the rate stays editable.",
+    "NEW Stocks tab (educational): watchlist with prices you type in yourself, price-history charts with highs and lows, an allocation calculator against your savings, and beginner investing videos. Paper-trading only — nothing moves real money, and this is not financial advice.",
+    "Device sync code (My Money tab): generate a one-time code on your phone, paste it on your PC, and everything moves over. No server, no account — copy/paste it yourself.",
+    "Deal Watchlist upgrade: store presets (Best Buy, Walmart, Amazon, Target, Newegg), per-item price history with a mini highs/lows chart, and a target-hit alert when the price you see hits your buy price.",
+    "Donut chart: tap any slice to see its category, amount, and share of the total; the center number pops up or down as your numbers change.",
+    "Fixed empty states: the goal celebration only fires when you set a real goal and reach it; with no income entered, the budget says so plainly instead of showing a $0.00 math chain.",
+    "New responsive layout: phones keep the single-column stacked cards with the bottom tab bar; PCs get a multi-column dashboard."
   ] },
-  { version: '1.3.1', notes: [
-    'Shifts now track your paid 15-minute breaks: every shift starts with a 15-minute break and a 30-minute meal, shown right on the shift line. Breaks are paid, so they never reduce your paid hours \u2014 the math line reads "8 hrs, meal 30 min (unpaid) \u2192 paid 7.5 hrs \u00b7 break 15 min (paid)". Old shifts pick up the 15-minute break automatically.'
-  ] },
+  { version: '1.3.1', notes: ["Shifts now track your paid 15-minute breaks: every shift starts with a 15-minute break and a 30-minute meal, shown right on the shift line. Breaks are paid, so they never reduce your paid hours. Old shifts pick up the 15-minute break automatically."] },
   { version: '1.3.0', notes: [
-    'Savings goal date: the goal now recomputes on every keystroke — type hours, bills, or spending and the date moves right away. When you are saving, it says "You\'ll hit $X by [Month Year]" with the math. When spending eats the whole paycheck, it tells you exactly how short you are per month and how many extra hours/week would fix it — never a made-up date.',
-    'Deal Watchlist in Discount Finder: add an item + the price you would buy at. "Check price now" opens the store page; type the price you see and the app says Deal or Not yet, with a Last checked stamp and a Refresh deals button. Prices are ones you type — the app never pretends to check a store by itself.',
-    'State tax picker in the Paycheck tab: pick your state and the estimate uses that state\'s real 2025 standard deduction + brackets (single filer). States with no wage income tax come out $0. Federal uses the 2025 $15,000 standard deduction + 2025 brackets. If you entered a real pay stub, the stub numbers still win. Estimate only — not tax advice, no city/local tax.',
-    'Animations: money numbers count up when they change, the donut glides to its new shape, the goal bar fills smoothly, tabs fade in, buttons give a little press feedback. All of it turns off automatically if your device prefers reduced motion, and it stays light on phones.'
+    "Savings goal date: the goal now recomputes on every keystroke — type hours, bills, or spending and the date moves right away. When you are saving, it says \"You'll hit $X by [Month Year]\" with the math. When spending eats the whole paycheck, it tells you exactly how short you are per month and how many extra hours/week would fix it — never a made-up date.",
+    "Deal Watchlist in Discount Finder: add an item + the price you would buy at. \"Check price now\" opens the store page; type the price you see and the app says Deal or Not yet, with a Last checked stamp and a Refresh deals button. Prices are ones you type — the app never pretends to check a store by itself.",
+    "State tax picker in the Paycheck tab: pick your state and the estimate uses that state's real 2025 standard deduction + brackets (single filer). States with no wage income tax come out $0. Federal uses the 2025 $15,000 standard deduction + 2025 brackets. If you entered a real pay stub, the stub numbers still win. Estimate only — not tax advice, no city/local tax.",
+    "Animations: money numbers count up when they change, the donut glides to its new shape, the goal bar fills smoothly, tabs fade in, buttons give a little press feedback. All of it turns off automatically if your device prefers reduced motion, and it stays light on phones."
   ] },
   { version: '1.2.2', notes: [
-    'Every number now shows how it was worked out — the take-home line shows your paid hours × rate → take-home/week → monthly, so you can check it yourself.',
-    'The Budget tab shows an “Updated HH:MM:SS” stamp that refreshes on every change, so you can see the numbers are live.',
-    '“Money I have right now” now says plainly whether it is using your typed number or following your My Money balances, with a Clear button to go back to following your balances.',
-    'Typing a bill amount or a shift meal break updates the budget right away instead of waiting until you tap away.',
-    'Fixed: a number once typed in “Money I have right now” used to keep overriding your balances with no visible sign — now the source is always shown.'
+    "Every number now shows how it was worked out — the take-home line shows your paid hours × rate → take-home/week → monthly, so you can check it yourself.",
+    "The Budget tab shows an “Updated HH:MM:SS” stamp that refreshes on every change, so you can see the numbers are live.",
+    "“Money I have right now” now says plainly whether it is using your typed number or following your My Money balances, with a Clear button to go back to following your balances.",
+    "Typing a bill amount or a shift meal break updates the budget right away instead of waiting until you tap away.",
+    "Fixed: a number once typed in “Money I have right now” used to keep overriding your balances with no visible sign — now the source is always shown."
   ] },
   { version: '1.2.1', notes: [
-    'Savings update your budget right away — typing your saved balance or checking balance updates “You’ll have left” immediately, no tab switch needed.',
-    'Phone layout — the top header no longer hides under the iPhone status bar, and the last card no longer hides behind the bottom tab bar.'
+    "Savings update your budget right away — typing your saved balance or checking balance updates “You’ll have left” immediately, no tab switch needed.",
+    "Phone layout — the top header no longer hides under the iPhone status bar, and the last card no longer hides behind the bottom tab bar."
   ] },
   { version: '1.2.0', notes: [
-    'Paycheck now shows every line from a real pay stub — federal tax, NY state tax, NY FLI, Social Security, Medicare, 401K, membership fee, company stock contribution, and stock purchase — each with a plain-words explanation.',
-    'Use my real pay stub — enter each line from your stub once and the app uses your real rates from then on. Reset to estimates anytime.',
-    'Your budget starts from the money you actually have — "Money I have right now" at the top of the Budget tab, filled in from your balances, editable in place.',
-    'Installable — tap "Install app" at the top of the Budget tab to add it to your phone or PC home screen. Works offline once installed.',
-    'Everyone starts blank — your numbers stay on your own device only. Nobody else sees them.'
+    "Paycheck now shows every line from a real pay stub — federal tax, NY state tax, NY FLI, Social Security, Medicare, 401K, membership fee, company stock contribution, and stock purchase — each with a plain-words explanation.",
+    "Use my real pay stub — enter each line from your stub once and the app uses your real rates from then on. Reset to estimates anytime.",
+    "Your budget starts from the money you actually have — \"Money I have right now\" at the top of the Budget tab, filled in from your balances, editable in place.",
+    "Installable — tap \"Install app\" at the top of the Budget tab to add it to your phone or PC home screen. Works offline once installed.",
+    "Everyone starts blank — your numbers stay on your own device only. Nobody else sees them."
   ] },
   { version: '1.1.1', notes: [
     "What's New actually shows the notes now — the box used to open empty.",
-    'Typing a category amount no longer kicks you out of the box after each number.',
-    'Bills can now be edited in place — name, amount, due date, and auto-pay — instead of delete-and-retype.',
+    "Typing a category amount no longer kicks you out of the box after each number.",
+    "Bills can now be edited in place — name, amount, due date, and auto-pay — instead of delete-and-retype.",
     "Switching between Total hours and My shifts no longer wipes the tip calculator's %.",
-    'New rate box says plainly to type a rate instead of showing $0.00.',
-    'New: Check for updates button in the footer.',
-    'Balances no longer start with a made-up date — empty until you set it.'
+    "New rate box says plainly to type a rate instead of showing $0.00.",
+    "New: Check for updates button in the footer.",
+    "Balances no longer start with a made-up date — empty until you set it."
   ] },
   { version: '1.1.0', notes: [
-    'Dark background — easier on the eyes, day and night.',
-    'Bank statement import — drop in a CSV from your bank and the app fills in your balance. Nothing leaves your device, no bank login.',
-    'Meal breaks count — shifts over 6 hours start with a 30-minute unpaid meal break, taken off your paid hours.',
-    'Simpler to read — plain words, one main action per tab, extra details tucked behind “Show details”.',
-    'Update notices — the app tells you when a new version is out, once per version.',
-    'Polished on PC and phone.'
+    "Dark background — easier on the eyes, day and night.",
+    "Bank statement import — drop in a CSV from your bank and the app fills in your balance. Nothing leaves your device, no bank login.",
+    "Meal breaks count — shifts over 6 hours start with a 30-minute unpaid meal break, taken off your paid hours.",
+    "Simpler to read — plain words, one main action per tab, extra details tucked behind “Show details”.",
+    "Update notices — the app tells you when a new version is out, once per version.",
+    "Polished on PC and phone."
   ] },
-  { version: '1.0.0', notes: [
-    'First version — budget donut, paycheck calculator with tax breakdown, My Money, bills, discount finder, and calculators.'
-  ] }
+  { version: '1.0.0', notes: ["First version — budget donut, paycheck calculator with tax breakdown, My Money, bills, discount finder, and calculators."] }
 ];
 
 function showUpdateBanner(version, notes){
@@ -5279,7 +5431,7 @@ function bind(){
      all clamp at 0) — typing -5 used to store -5, echo "-5 hrs" in the
      paycheck summary line while paid read 0, and persist in localStorage. */
   function setHours(v){ var h = num(v); if(h < 0) h = 0; S.hours = h; save(); renderAll(); }
-  document.getElementById('hoursSlider').addEventListener('input', function(e){ setHours(e.target.value); });
+  /* v2.62.0: hours are typed, not dragged — the slider is gone; the typed box below is the only hours input. */
   document.getElementById('hoursInput').addEventListener('input', function(e){ setHours(e.target.value); });
   document.getElementById('hoursModeTotal').addEventListener('click', function(){ S.hoursMode = 'total'; save(); renderAll(); });
   document.getElementById('hoursModeShifts').addEventListener('click', function(){ S.hoursMode = 'shifts'; save(); renderAll(); });
